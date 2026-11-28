@@ -162,6 +162,46 @@ describe('Sign in with Bazzy TV', () => {
   });
 });
 
+describe('one sign-in across Bazzy sites', () => {
+  const html = { accept: 'text/html,application/xhtml+xml' };
+  it('checks with Bazzy TV once, quietly, when the shared marker says you are signed in elsewhere', async () => {
+    const r = await app.request('/box-123/Mixes?x=1', { headers: { ...html, cookie: 'bazzy_member=video' } });
+    expect(r.status).toBe(302);
+    expect(r.headers.get('location')).toBe('/api/auth/bazzy/start?silent=1&next=' + encodeURIComponent('/box-123/Mixes?x=1'));
+    expect(r.headers.getSetCookie().some((c) => c.startsWith('bz_sso=1'))).toBe(true);
+    // Already checked, no marker, a share link, or not a page: nothing happens.
+    for (const [path, cookie] of [['/', 'bazzy_member=video; bz_sso=1'], ['/', ''], ['/s/abc', 'bazzy_member=video'], ['/r/abc', 'bazzy_member=live']]) {
+      expect((await app.request(path, { headers: { ...html, cookie } })).status).not.toBe(302);
+    }
+    expect((await app.request('/', { headers: { accept: 'application/json', cookie: 'bazzy_member=video' } })).status).not.toBe(302);
+  });
+
+  it('asks Bazzy TV with prompt=none and carries on signed out if Bazzy TV says no', async () => {
+    const start = await app.request('/api/auth/bazzy/start?silent=1&next=%2FMixes');
+    const q = new URL(start.headers.get('location')!).searchParams;
+    expect(q.get('prompt')).toBe('none');
+    const cookie = start.headers.get('set-cookie')!.split(';')[0]!;
+    const r = await app.request(`/api/auth/bazzy/callback?error=login_required&state=${q.get('state')}`, { headers: { cookie } });
+    expect(r.headers.get('location')).toBe('/Mixes'); // no error page
+  });
+
+  it('lands signed in on the page you were going to', async () => {
+    nextUser = { sub: 'sso-1', email: 'sso@example.com', email_verified: true };
+    const start = await app.request('/api/auth/bazzy/start?silent=1&next=%2FMixes%3Fopen%3Da.wav');
+    const q = new URL(start.headers.get('location')!).searchParams;
+    const cookie = start.headers.get('set-cookie')!.split(';')[0]!;
+    const code = randomBytes(16).toString('hex');
+    codes.set(code, { challenge: q.get('code_challenge')!, user: { ...nextUser } });
+    const r = await app.request(`/api/auth/bazzy/callback?code=${code}&state=${q.get('state')}`, { headers: { cookie } });
+    expect(r.headers.get('location')).toBe('/Mixes?open=a.wav');
+    // Only this site's own paths: anything else lands on /.
+    const evil = await app.request('/api/auth/bazzy/start?silent=1&next=%2F%2Fevil.example');
+    const eq = new URL(evil.headers.get('location')!).searchParams;
+    const back = await app.request(`/api/auth/bazzy/callback?error=login_required&state=${eq.get('state')}`, { headers: { cookie: evil.headers.get('set-cookie')!.split(';')[0]! } });
+    expect(back.headers.get('location')).toBe('/');
+  });
+});
+
 describe('one Bazzy TV account', () => {
   it('sends new Box sign-ups to Bazzy TV instead of making a Box-only login', async () => {
     const r = await app.request('/api/auth/box/signup', { method: 'POST', headers: json, body: JSON.stringify({ email: 'new@example.com', password: 'correct horse battery' }) });

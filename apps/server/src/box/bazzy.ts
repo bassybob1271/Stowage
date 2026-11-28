@@ -17,6 +17,9 @@ import { BoxError, userSub, type BoxService } from './service.js';
 
 const COOKIE = 'bz_bazzy';
 const MEMBER = 'bazzy_member';
+/** Set after one quiet "are you signed in to Bazzy TV?" check, so a signed-out visitor isn't bounced again. */
+export const SSO_TRIED = 'bz_sso';
+const safeNext = (p: string | undefined) => (p && p.startsWith('/') && !p.startsWith('//') && !p.startsWith('/api/') ? p : '/');
 
 /**
  * bazzy.tv sends returning members straight to their app. That marker lives on .bazzy.tv,
@@ -46,6 +49,10 @@ interface Pending {
   s: string; // state
   v: string; // PKCE verifier
   e: number; // expiry (ms)
+  /** Where to land after sign-in (this site's own path). */
+  n?: string;
+  /** prompt=none: only checking whether the member is already signed in to Bazzy TV. */
+  q?: boolean;
 }
 
 export function bazzyRoutes(ctx: AppContext, box: BoxService) {
@@ -60,7 +67,9 @@ export function bazzyRoutes(ctx: AppContext, box: BoxService) {
   app.get('/auth/bazzy/start', (c) => {
     const state = randomBytes(24).toString('base64url');
     const verifier = randomBytes(48).toString('base64url');
-    setCookie(c, COOKIE, signToken(cfg.SESSION_SECRET, { s: state, v: verifier, e: Date.now() + TTL_SEC * 1000 } satisfies Pending), {
+    const silent = c.req.query('silent') === '1';
+    const next = safeNext(c.req.query('next'));
+    setCookie(c, COOKIE, signToken(cfg.SESSION_SECRET, { s: state, v: verifier, e: Date.now() + TTL_SEC * 1000, n: next, q: silent } satisfies Pending), {
       httpOnly: true,
       secure: origin(c, cfg).startsWith('https://'),
       sameSite: 'Lax', // the return trip is a top-level GET redirect from Bazzy TV
@@ -69,6 +78,7 @@ export function bazzyRoutes(ctx: AppContext, box: BoxService) {
     });
     const q = new URLSearchParams({
       ...(c.req.query('signup') ? { screen: 'signup' } : {}),
+      ...(silent ? { prompt: 'none' } : {}),
       response_type: 'code',
       client_id: cfg.BAZZY_CLIENT_ID,
       redirect_uri: callbackUrl(c, cfg),
@@ -82,8 +92,13 @@ export function bazzyRoutes(ctx: AppContext, box: BoxService) {
 
   app.get('/auth/bazzy/callback', async (c) => {
     const error = c.req.query('error');
-    if (error) return back(c, error === 'access_denied' ? 'Bazzy TV sign-in was cancelled.' : 'Bazzy TV sign-in failed. Try again.');
     const pending = verifyToken<Pending>(cfg.SESSION_SECRET, getCookie(c, COOKIE) ?? '');
+    if (error && pending?.q) {
+      // The quiet check found no Bazzy TV sign-in: carry on signed out, without an error.
+      deleteCookie(c, COOKIE, { path: '/api/auth/bazzy' });
+      return c.redirect(safeNext(pending.n), 303);
+    }
+    if (error) return back(c, error === 'access_denied' ? 'Bazzy TV sign-in was cancelled.' : 'Bazzy TV sign-in failed. Try again.');
     const state = c.req.query('state') ?? '';
     const code = c.req.query('code') ?? '';
     if (!pending || pending.e < Date.now()) return back(c, 'Your sign-in session expired. Try again.');
@@ -112,8 +127,8 @@ export function bazzyRoutes(ctx: AppContext, box: BoxService) {
       deleteCookie(c, COOKIE, { path: '/api/auth/bazzy' });
       await ctx.sessions.issue(c, userSub(account.id));
       setMemberMarker(c, cfg, true);
-      log.info('box.bazzy_login', { account: account.id });
-      return c.redirect('/', 303);
+      log.info('box.bazzy_login', { account: account.id, silent: !!pending.q });
+      return c.redirect(safeNext(pending.n), 303);
     } catch (e) {
       if (e instanceof BoxError) return back(c, e.message);
       log.warn('box.bazzy_error', { error: (e as Error).message });

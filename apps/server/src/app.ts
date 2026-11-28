@@ -20,7 +20,8 @@ import type { Mount } from './mounts.js';
 import { BoxService, accountIdOf, accountIdOfMount, userMountId } from './box/service.js';
 import { boxPublicRoutes, boxRoutes, shareRoute } from './box/routes.js';
 import { SITE_CSP, siteHtml, siteJs } from './box/site.js';
-import { bazzyEnabled, bazzyRoutes, setMemberMarker } from './box/bazzy.js';
+import { bazzyEnabled, bazzyRoutes, setMemberMarker, SSO_TRIED } from './box/bazzy.js';
+import { getCookie, setCookie } from 'hono/cookie';
 import { Importer } from './box/importer.js';
 import { playlistRoutes, publicPlaylistRoutes } from './box/playlists.js';
 
@@ -271,6 +272,21 @@ export function createApp(ctx: AppContext) {
   app.all('/api/tus/*', (c) => tus.handleWeb(withSub(c)));
 
   app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));
+
+  // ---------- one Bazzy sign-in ----------
+  // Signed in on Bazzy TV or Bazzy Live (the shared bazzy_member marker on .bazzy.tv) but not here:
+  // check with Bazzy TV once, quietly (prompt=none), and come back signed in. If Bazzy TV isn't
+  // signed in either, the visitor carries on signed out and isn't asked again for half an hour.
+  if (ctx.box && bazzyEnabled(cfg)) {
+    const PUBLIC = /^\/(s|r|p|c)\/|^\/(login|signup|favicon|site\.js|r\.js|p\.js)\b|\.[a-z0-9]{2,5}$/i;
+    app.use('*', async (c, next) => {
+      if (c.req.method !== 'GET' || !(c.req.header('accept') ?? '').includes('text/html') || PUBLIC.test(c.req.path)) return next();
+      if (!getCookie(c, 'bazzy_member') || getCookie(c, SSO_TRIED) || (await ctx.sessions.read(c))) return next();
+      setCookie(c, SSO_TRIED, '1', { path: '/', maxAge: 1800, httpOnly: true, sameSite: 'Lax', secure: c.req.url.startsWith('https://') || cfg.COOKIE_SECURE });
+      const back = new URL(c.req.url);
+      return c.redirect(`/api/auth/bazzy/start?silent=1&next=${encodeURIComponent(back.pathname + back.search)}`, 302);
+    });
+  }
 
   // ---------- BazzyBox public website ----------
   // Visitors without a session get the marketing site at "/"; signed-in users fall through to the app.
