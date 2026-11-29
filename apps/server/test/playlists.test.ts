@@ -113,6 +113,15 @@ describe('Mazzy playlists', () => {
     const cover = await app.request(`${path}/cover`);
     expect(cover.headers.get('content-type')).toBe('image/png');
     expect((await app.request('/p.js')).status).toBe(200);
+    // Plain-text track list for the Bazzy Live replay reel.
+    const tsv = await app.request(`${path}/tracks.tsv`);
+    expect(tsv.headers.get('content-type')).toContain('text/tab-separated-values');
+    const rows = (await tsv.text()).trim().split('\n').map((l) => l.split('\t'));
+    expect(rows.map((r) => r[1]).sort()).toEqual(['audio', 'audio', 'video']);
+    const video = rows.find((r) => r[1] === 'video')!;
+    expect(video[3]).toBe('Teaser.mp4');
+    expect(Number(video[2])).toBe(3000);
+    expect((await app.request('/p/not-a-real-token-123/tracks.tsv')).status).toBe(404);
   });
 
   it('streams tracks with Range support and meters the bytes to the owner', async () => {

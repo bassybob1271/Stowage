@@ -283,6 +283,28 @@ export function publicPlaylistRoutes(ctx: AppContext, box: BoxService) {
     return c.html(playerHtml(p, c.req.param('token'), origin));
   });
 
+  /**
+   * The shared playlist as plain text, one track per line: index, kind (audio|video), size in bytes,
+   * file name, tab-separated. For tools with no JSON parser, like the Bazzy Live replay reel on the Mac mini.
+   * Tracks then download from /p/:token/t/:index like the player page's.
+   */
+  app.get('/p/:token/tracks.tsv', async (c) => {
+    const p = await byToken(c.req.param('token'));
+    if (!p) return c.text('not found', 404);
+    const a = box.mountFor(p.accountId).adapter;
+    const lines: string[] = [];
+    for (const [i, path] of parseItems(p.items).entries()) {
+      const kind = playableKind(path);
+      if (!kind) continue;
+      const st = await a.stat(path).catch(() => null);
+      if (!st || st.isDir) continue;
+      lines.push([i, kind, st.size, st.name.replace(/[\t\r\n]/g, ' ')].join('\t'));
+    }
+    c.header('Content-Type', 'text/tab-separated-values; charset=utf-8');
+    c.header('Cache-Control', 'no-store');
+    return c.body(lines.join('\n') + (lines.length ? '\n' : ''));
+  });
+
   app.get('/p/:token/cover', async (c) => {
     const p = await byToken(c.req.param('token'));
     if (!p?.cover || !p.coverType) return c.text('not found', 404);
