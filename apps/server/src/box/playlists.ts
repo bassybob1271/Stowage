@@ -19,6 +19,7 @@
  *
  * Public: GET /p/:token (player page), /p/:token/cover, /p/:token/t/:index/:name (Range), /p.js
  */
+import { internalKey, isInternal } from './internal-key.js';
 import { randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { and, desc, eq } from 'drizzle-orm';
@@ -267,6 +268,7 @@ export function publicPlaylistRoutes(ctx: AppContext, box: BoxService) {
     return c.html(pageShell('Playlist not found', `<main class="empty"><h1>This playlist isn’t shared anymore.</h1><p>Ask whoever sent it for a new link.</p><a class="btn" href="/">What is BazzyBox?</a></main>`), 404);
   };
 
+  internalKey(ctx.cfg.DATA_DIR); // make the key at startup, so the reel can read it
   app.get('/p.js', (c) => {
     c.header('Content-Type', 'text/javascript; charset=utf-8');
     c.header('Cache-Control', 'public, max-age=3600');
@@ -324,7 +326,7 @@ export function publicPlaylistRoutes(ctx: AppContext, box: BoxService) {
     const a = box.mountFor(p.accountId).adapter;
     const st = await a.stat(path).catch(() => null);
     if (!st || st.isDir) return c.text('This track was removed.', 404);
-    if (c.req.method === 'GET') {
+    if (c.req.method === 'GET' && !isInternal(ctx.cfg.DATA_DIR, c.req.header('x-box-internal'))) {
       const r = parseRange(c.req.header('range'), st.size);
       const bytes = r && r !== 'unsatisfiable' ? r.end - r.start + 1 : st.size;
       try {
