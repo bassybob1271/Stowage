@@ -148,6 +148,22 @@ describe('Mazzy playlists', () => {
     expect((await alice.call(`/api/box/playlists/${pl.id}`)).status).toBe(404);
   });
 
+  it('follows its tracks when files or folders move, and drops deleted ones', async () => {
+    await put(alice.id, 'Reel/Show A.mp4', 500);
+    await put(alice.id, 'Reel/Show B.mp4', 600);
+    const r = (await (await alice.call('/api/box/playlists', { method: 'POST', headers: json, body: JSON.stringify({ title: 'LIVE REEL', items: ['Reel/Show A.mp4', 'Reel/Show B.mp4'] }) })).json()) as Pl;
+    const m = `box-${alice.id}`;
+    // Rename one file, then move the whole folder.
+    expect((await alice.call(`/api/fs/${m}/move`, { method: 'POST', headers: json, body: JSON.stringify({ from: 'Reel/Show A.mp4', to: 'Reel/Opener.mp4' }) })).status).toBe(200);
+    expect((await alice.call(`/api/fs/${m}/move`, { method: 'POST', headers: json, body: JSON.stringify({ from: 'Reel', to: 'Concerts/2026' }) })).status).toBe(200);
+    let got = (await (await alice.call(`/api/box/playlists/${r.id}`)).json()) as Pl;
+    expect(got.tracks.map((t) => t.path)).toEqual(['Concerts/2026/Opener.mp4', 'Concerts/2026/Show B.mp4']);
+    // Deleting a file takes it out of the playlist.
+    await alice.call(`/api/fs/${m}?path=${encodeURIComponent('Concerts/2026/Show B.mp4')}`, { method: 'DELETE' });
+    got = (await (await alice.call(`/api/box/playlists/${r.id}`)).json()) as Pl;
+    expect(got.tracks.map((t) => t.path)).toEqual(['Concerts/2026/Opener.mp4']);
+  });
+
   it('escapes titles on the public page', async () => {
     const r = (await (await alice.call('/api/box/playlists', { method: 'POST', headers: json, body: JSON.stringify({ title: '<img src=x onerror=alert(1)>', items: ['Mixes/01 Night Drive.wav'] }) })).json()) as Pl;
     const s = (await (await alice.call(`/api/box/playlists/${r.id}/share`, { method: 'POST' })).json()) as { url: string };

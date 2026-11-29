@@ -25,6 +25,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { mimeFor, normalizePath } from '@stowage/shared';
 import type { AppContext } from '../app.js';
+import type { Db } from '../db/index.js';
 import { parseRange, serveFile } from '../serve.js';
 import { log } from '../log.js';
 import { BoxError, accountIdOf, type BoxService } from './service.js';
@@ -494,3 +495,27 @@ export const playerJs = String.raw`
   });
 })();
 `;
+
+
+/**
+ * Keep playlists pointing at their tracks when a file (or a folder above it) is renamed or moved,
+ * and drop tracks whose file is deleted. Without this a moved video silently vanished from its playlist.
+ */
+export async function movePlaylistItems(db: Db, accountId: string, from: string, to: string, remove = false) {
+  const t = db.t.playlists;
+  const rows = await db.orm.select({ id: t.id, items: t.items }).from(t).where(eq(t.accountId, accountId));
+  for (const r of rows) {
+    const items = parseItems(r.items);
+    let changed = false;
+    const next: string[] = [];
+    for (const p of items) {
+      const hit = p === from || p.startsWith(from + '/');
+      if (!hit) next.push(p);
+      else {
+        changed = true;
+        if (!remove) next.push(to + p.slice(from.length));
+      }
+    }
+    if (changed) await db.orm.update(t).set({ items: JSON.stringify(next), updatedAt: new Date().toISOString() }).where(eq(t.id, r.id));
+  }
+}
