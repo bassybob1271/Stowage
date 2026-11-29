@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Copy, ExternalLink, Film, Folder, ImagePlus, Link2, ListMusic, Music, Plus, Trash2, Upload, X,
+  ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Copy, ExternalLink, Film, Folder, ImagePlus, Link2, ListMusic, Music, Pause, Play, Plus, Trash2, Upload, X,
 } from 'lucide-react';
 import { mimeFor, type FileStat } from '@stowage/shared';
-import { api, type Playlist } from '../api';
+import { api, rawUrl, type Playlist } from '../api';
 import { confirmDialog, promptDialog, toast } from './Dialogs';
 import { enqueue, onUploadDone } from '../uploads';
 
@@ -149,6 +149,22 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
   const [picking, setPicking] = useState(false);
   const [busyCover, setBusyCover] = useState(false);
   const coverInput = useRef<HTMLInputElement>(null);
+  // Play the playlist right here, from your own files (not through the share link).
+  const [playingPath, setPlayingPath] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
+  const player = useRef<HTMLMediaElement | null>(null);
+  const playIndex = playingPath ? items.indexOf(playingPath) : -1;
+  const playAt = (i: number) => {
+    const next = items[i];
+    setPaused(false);
+    setPlayingPath(next ?? null);
+  };
+  const toggleTrack = (path: string) => {
+    if (playingPath !== path) return playAt(items.indexOf(path));
+    const el = player.current;
+    if (!el) return;
+    if (el.paused) void el.play(); else el.pause();
+  };
 
   const p = q.data;
   // Fill the form once, when this playlist first loads. Later server updates (cover, share link)
@@ -311,7 +327,7 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
               </a>
             </div>
             <p className="text-xs text-muted">
-              Anyone with the link can listen. Plays count toward your monthly share-link allowance.{' '}
+              Anyone with the link can listen. Their plays count toward your monthly share-link allowance; yours don’t.{' '}
               <button className="underline" onClick={() => void stopSharing()}>Stop sharing</button>
             </p>
           </>
@@ -326,10 +342,52 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
       </section>
 
       <section aria-label="Tracks">
-        <h3 className="font-semibold mb-2">
-          {items.length} {items.length === 1 ? 'track' : 'tracks'}
-          {dirty && <span className="text-xs font-normal text-muted"> · unsaved changes</span>}
-        </h3>
+        <div className="flex items-center gap-3 mb-2">
+          <h3 className="font-semibold flex-1">
+            {items.length} {items.length === 1 ? 'track' : 'tracks'}
+            {dirty && <span className="text-xs font-normal text-muted"> · unsaved changes</span>}
+          </h3>
+          {items.length > 0 && (
+            playingPath ? (
+              <button className="btn" onClick={() => setPlayingPath(null)}><X size={16} /> Stop</button>
+            ) : (
+              <button className="btn btn-primary" onClick={() => playAt(0)}><Play size={16} /> Play</button>
+            )
+          )}
+        </div>
+        {playingPath && (
+          <div className="mb-3 rounded-lg overflow-hidden border border-line bg-black">
+            {playable(playingPath) === 'video' ? (
+              <video
+                key={playingPath}
+                ref={(el) => { player.current = el; }}
+                className="w-full max-h-[50vh] bg-black"
+                src={rawUrl(mount, playingPath)}
+                controls
+                autoPlay
+                playsInline
+                onPlay={() => setPaused(false)}
+                onPause={() => setPaused(true)}
+                onEnded={() => (playIndex + 1 < items.length ? playAt(playIndex + 1) : setPlayingPath(null))}
+              />
+            ) : (
+              <audio
+                key={playingPath}
+                ref={(el) => { player.current = el; }}
+                className="w-full"
+                src={rawUrl(mount, playingPath)}
+                controls
+                autoPlay
+                onPlay={() => setPaused(false)}
+                onPause={() => setPaused(true)}
+                onEnded={() => (playIndex + 1 < items.length ? playAt(playIndex + 1) : setPlayingPath(null))}
+              />
+            )}
+            <p className="px-3 py-1.5 text-xs text-white/80 bg-black truncate">
+              {playIndex + 1}/{items.length} · {titleOf(playingPath)}
+            </p>
+          </div>
+        )}
         {items.length === 0 ? (
           <button className="w-full rounded-lg border border-dashed border-line p-6 text-muted hover:border-[#ff3d5a]" onClick={() => setPicking(true)}>
             <Plus size={16} className="inline -mt-0.5" /> Add tracks from your BazzyBox
@@ -337,13 +395,20 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
         ) : (
           <ol className="flex flex-col">
             {items.map((path, i) => (
-              <li key={path} className="flex items-center gap-2 py-1.5 border-b border-line/60">
+              <li key={path} className={`flex items-center gap-2 py-1.5 border-b border-line/60 ${playingPath === path ? 'text-[#ff3d5a]' : ''}`}>
+                <button
+                  className="btn btn-icon"
+                  aria-label={playingPath === path && !paused ? `Pause ${titleOf(path)}` : `Play ${titleOf(path)}`}
+                  onClick={() => toggleTrack(path)}
+                >
+                  {playingPath === path && !paused ? <Pause size={14} /> : <Play size={14} />}
+                </button>
                 <span className="w-6 text-right text-muted tabular-nums">{i + 1}</span>
                 {playable(path) === 'video' ? <Film size={14} className="text-muted shrink-0" /> : <Music size={14} className="text-muted shrink-0" />}
                 <span className="flex-1 truncate" title={path}>{titleOf(path)}</span>
                 <button className="btn btn-icon" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={14} /></button>
                 <button className="btn btn-icon" aria-label="Move down" disabled={i === items.length - 1} onClick={() => move(i, 1)}><ArrowDown size={14} /></button>
-                <button className="btn btn-icon" aria-label="Remove from playlist" onClick={() => setItems((xs) => xs.filter((x) => x !== path))}><X size={14} /></button>
+                <button className="btn btn-icon" aria-label="Remove from playlist" onClick={() => { if (playingPath === path) setPlayingPath(null); setItems((xs) => xs.filter((x) => x !== path)); }}><X size={14} /></button>
               </li>
             ))}
           </ol>
