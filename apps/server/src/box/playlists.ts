@@ -326,7 +326,9 @@ export function publicPlaylistRoutes(ctx: AppContext, box: BoxService) {
     const a = box.mountFor(p.accountId).adapter;
     const st = await a.stat(path).catch(() => null);
     if (!st || st.isDir) return c.text('This track was removed.', 404);
-    if (c.req.method === 'GET' && !isInternal(ctx.cfg.DATA_DIR, c.req.header('x-box-internal'))) {
+    // Not billed: tools on this Mac (the Live reel), and the playlist's owner playing their own files.
+    const ownerPlaying = accountIdOf((await ctx.sessions.read(c))?.sub) === p.accountId;
+    if (c.req.method === 'GET' && !ownerPlaying && !isInternal(ctx.cfg.DATA_DIR, c.req.header('x-box-internal'))) {
       const r = parseRange(c.req.header('range'), st.size);
       const bytes = r && r !== 'unsatisfiable' ? r.end - r.start + 1 : st.size;
       try {
