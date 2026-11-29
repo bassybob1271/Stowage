@@ -44,7 +44,7 @@ function CodeLogin({ onSuccess }: { onSuccess: () => void }) {
       <form onSubmit={submit} className="w-full max-w-xs flex flex-col gap-3" aria-describedby="login-error">
         <div className="flex items-center gap-2 mb-2 justify-center">
           <img src="/favicon.svg" alt="" className="w-7 h-7" />
-          <span className="text-lg font-semibold tracking-tight">Stowage</span>
+          <span className="text-lg font-semibold tracking-tight">BazzyBox</span>
         </div>
         <label htmlFor="code" className="text-sm font-medium text-center">
           Enter access code.

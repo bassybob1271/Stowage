@@ -89,7 +89,7 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
         </button>
         <a href="/" onClick={(e) => (e.preventDefault(), list[0] && navigate(href(list[0].id)))} className="flex items-center gap-2 font-semibold tracking-tight mr-2">
           <img src="/favicon.svg" alt="" className="w-6 h-6" />
-          <span className="hidden sm:inline">{account ? 'BazzyBox' : 'Stowage'}</span>
+          <span className="hidden sm:inline">BazzyBox</span>
         </a>
         <div className="flex-1 max-w-xl relative">
           <Search size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
