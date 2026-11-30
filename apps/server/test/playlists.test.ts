@@ -164,19 +164,21 @@ describe('Mazzy playlists', () => {
     expect(got.tracks.map((t) => t.path)).toEqual(['Concerts/2026/Opener.mp4']);
   });
 
-  it('plays 15-second previews on the share page by default, and whole tracks once the owner turns them off', async () => {
+  it('plays whole tracks by default, and 15-second previews (with a full-songs button) once the owner turns them on', async () => {
     const r = (await (await alice.call('/api/box/playlists', { method: 'POST', headers: json, body: JSON.stringify({ title: 'Demos', items: ['Mixes/01 Night Drive.wav'] }) })).json()) as Pl;
-    expect(r.previewSec).toBe(15);
+    expect(r.previewSec).toBe(0);
     const s = (await (await alice.call(`/api/box/playlists/${r.id}/share`, { method: 'POST' })).json()) as { url: string };
     const page = () => app.request(new URL(s.url).pathname).then((x) => x.text());
     let html = await page();
-    expect(html).toContain('data-preview="15"');
-    expect(html).toContain('15-second previews');
-    const off = (await (await alice.call(`/api/box/playlists/${r.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ previewSec: 0 }) })).json()) as Pl;
-    expect(off.previewSec).toBe(0);
-    html = await page();
     expect(html).toContain('data-preview="0"');
     expect(html).not.toContain('second previews');
+    expect(html).not.toContain('id="fullsongs"');
+    const on = (await (await alice.call(`/api/box/playlists/${r.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ previewSec: 15 }) })).json()) as Pl;
+    expect(on.previewSec).toBe(15);
+    html = await page();
+    expect(html).toContain('data-preview="15"');
+    expect(html).toContain('15-second previews');
+    expect(html).toContain('id="fullsongs"');
     expect((await alice.call(`/api/box/playlists/${r.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ previewSec: 9999 }) })).status).toBe(400);
   });
 

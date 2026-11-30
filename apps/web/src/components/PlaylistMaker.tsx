@@ -384,7 +384,7 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
           <span>
             <span className="font-semibold">15-second previews</span>
             <span className="block text-xs text-muted">
-              {previewSec > 0 ? `Plays ${previewSec} s of each track, from 30 s in, then moves on.` : 'Off: tracks play all the way through.'}
+              {previewSec > 0 ? `On: listeners hear ${previewSec} s of each track, from 30 s in. They can tap “Play full songs”.` : 'Off: full songs. Turn on for teaser reels.'}
             </span>
           </span>
         </label>

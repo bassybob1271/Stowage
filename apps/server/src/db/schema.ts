@@ -157,8 +157,9 @@ export const sqlitePlaylists = s.sqliteTable('playlists', {
   coverType: s.text('cover_type'),
   shareToken: s.text('share_token').unique(),
   plays: s.integer('plays').notNull().default(0),
-  /** Seconds of each track the share page plays (a preview); 0 = whole tracks. */
-  previewSec: s.integer('preview_sec').notNull().default(15),
+  /** Seconds of each track the share page plays (a preview); 0 = whole tracks, the default.
+   *  (An earlier build briefly had preview_sec defaulting to 15; that column is unused.) */
+  previewSec: s.integer('clip_sec').notNull().default(0),
   createdAt: s.text('created_at').notNull(),
   updatedAt: s.text('updated_at').notNull(),
 });
@@ -330,14 +331,14 @@ export const pgPlaylists = p.pgTable('playlists', {
   coverType: p.text('cover_type'),
   shareToken: p.text('share_token').unique(),
   plays: p.bigint('plays', { mode: 'number' }).notNull().default(0),
-  previewSec: p.integer('preview_sec').notNull().default(15),
+  previewSec: p.integer('clip_sec').notNull().default(0),
   createdAt: p.text('created_at').notNull(),
   updatedAt: p.text('updated_at').notNull(),
 });
 
 /** Columns added after a table first shipped: [table, column, definition]. Added at boot when missing. */
 export const ADDED_COLUMNS: [string, string, string][] = [
-  ['playlists', 'preview_sec', 'INTEGER NOT NULL DEFAULT 15'],
+  ['playlists', 'clip_sec', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 /** Idempotent DDL. Kept as plain SQL so boot needs no migration tool. */
@@ -408,7 +409,7 @@ export function ddl(dialect: 'sqlite' | 'pg'): string[] {
     `CREATE INDEX IF NOT EXISTS import_items_job ON import_items (job_id, state)`,
     `CREATE TABLE IF NOT EXISTS playlists (
       id TEXT PRIMARY KEY, account_id TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, items TEXT NOT NULL,
-      cover TEXT, cover_type TEXT, share_token TEXT UNIQUE, plays ${big} NOT NULL DEFAULT 0, preview_sec INTEGER NOT NULL DEFAULT 15,
+      cover TEXT, cover_type TEXT, share_token TEXT UNIQUE, plays ${big} NOT NULL DEFAULT 0, clip_sec INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS playlists_account ON playlists (account_id, updated_at)`,
     `CREATE TABLE IF NOT EXISTS comments (

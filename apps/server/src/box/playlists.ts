@@ -34,7 +34,7 @@ import { SITE_CSP } from './site.js';
 
 export const MAX_ITEMS = 200;
 export const MAX_COVER_BYTES = 1_500_000;
-/** Share pages play this many seconds of each track unless the owner turns previews off. */
+/** Length of a preview when the owner turns previews on. Playlists play whole tracks by default. */
 export const PREVIEW_SEC = 15;
 const VIDEO_OK = new Set(['video/mp4', 'video/x-m4v', 'video/webm', 'video/quicktime', 'video/ogg']);
 
@@ -65,7 +65,7 @@ const createSchema = z.object({
   description: z.string().trim().max(1000).default(''),
   items: z.array(z.string().min(1).max(1024)).max(MAX_ITEMS).default([]),
   /** Seconds of each track the share page plays; 0 = whole tracks. */
-  previewSec: z.number().int().min(0).max(120).default(PREVIEW_SEC),
+  previewSec: z.number().int().min(0).max(120).default(0),
 });
 const patchSchema = createSchema.partial();
 
@@ -440,7 +440,7 @@ function playerHtml(p: { title: string; description: string; items: string; cove
       <div class="kicker">Playlist · ${count}${preview ? ` · ${preview}-second previews` : ''}</div>
       <h1>${esc(p.title)}</h1>
       ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
-      <div class="actions">${items.length ? '<button class="btn go" type="button" id="playall">▶ Play</button><button class="btn" type="button" id="shuffle">Shuffle</button>' : ''}</div>
+      <div class="actions">${items.length ? `<button class="btn go" type="button" id="playall">▶ Play</button><button class="btn" type="button" id="shuffle">Shuffle</button>${preview ? '<button class="btn" type="button" id="fullsongs" aria-pressed="false">Play full songs</button>' : ''}` : ''}</div>
     </div>
   </header>
   <div class="stage" id="stage" hidden><video id="video" playsinline controls></video></div>
@@ -468,7 +468,7 @@ export const playerJs = String.raw`
   const pageTitle = document.title;
   // Preview mode: play PREVIEW seconds of each track (from 30 s in when the track is long enough), then move on.
   const wrap = document.querySelector('[data-preview]');
-  const PREVIEW = Number(wrap ? wrap.getAttribute('data-preview') : 0) || 0;
+  let PREVIEW = Number(wrap ? wrap.getAttribute('data-preview') : 0) || 0;
   let clipStart = 0;
   let order = buttons.map((_, i) => i), pos = -1;
   const media = () => (buttons[order[pos]] && buttons[order[pos]].dataset.kind === 'video' ? video : audio);
@@ -493,15 +493,16 @@ export const playerJs = String.raw`
   buttons.forEach((b) => b.addEventListener('click', () => { order = buttons.map((_, i) => i); play(Number(b.dataset.i)); }));
   [audio, video].forEach((el) => {
     el.addEventListener('ended', () => play(pos + 1));
-    if (PREVIEW) {
+    {
       el.addEventListener('loadedmetadata', () => {
+        if (!PREVIEW) { clipStart = 0; return; }
         const d = el.duration;
         clipStart = isFinite(d) && d > PREVIEW + 45 ? 30 : 0;
         if (clipStart) el.currentTime = clipStart;
         el.volume = 1;
       });
       el.addEventListener('timeupdate', () => {
-        if (el !== media() || el.paused) return;
+        if (!PREVIEW || el !== media() || el.paused) return;
         const t = el.currentTime, end = clipStart + PREVIEW;
         if (t < clipStart - 1 || t > end + 1) { el.currentTime = clipStart; return; } // stay inside the preview
         el.volume = Math.max(0, Math.min(1, end - t)); // fade out over the last second
@@ -510,10 +511,26 @@ export const playerJs = String.raw`
     }
     el.addEventListener('play', icon);
     el.addEventListener('pause', icon);
+    // When a track won't load, say why (for example the owner's sending allowance ran out) instead of a blank player.
+    el.addEventListener('error', () => {
+      if (el !== media() || !el.currentSrc) return;
+      fetch(el.currentSrc, { headers: { Range: 'bytes=0-0' } })
+        .then((r) => (r.ok ? 'This track can’t play in this browser.' : r.text()))
+        .catch(() => 'Couldn’t reach BazzyBox. Check your connection.')
+        .then((msg) => { now.textContent = String(msg).slice(0, 140); });
+    });
   });
   $('next').addEventListener('click', () => play(Math.min(pos + 1, order.length - 1)));
   $('prev').addEventListener('click', () => play(Math.max(pos - 1, 0)));
   toggle.addEventListener('click', () => { const m = media(); if (pos < 0) play(0); else if (m.paused) m.play(); else m.pause(); });
+  // Listeners can switch a preview playlist to whole tracks.
+  const full = $('fullsongs'); if (full) full.addEventListener('click', () => {
+    const on = full.getAttribute('aria-pressed') !== 'true';
+    full.setAttribute('aria-pressed', String(on));
+    full.textContent = on ? 'Full songs ✓' : 'Play full songs';
+    PREVIEW = on ? 0 : Number(wrap.getAttribute('data-preview'));
+    [audio, video].forEach((el) => { el.volume = 1; });
+  });
   const all = $('playall'); if (all) all.addEventListener('click', () => { order = buttons.map((_, i) => i); play(0); });
   const sh = $('shuffle'); if (sh) sh.addEventListener('click', () => {
     order = buttons.map((_, i) => i);
