@@ -125,6 +125,8 @@ export interface Playlist {
   coverUrl: string | null;
   shareUrl: string | null;
   views: number;
+  /** Seconds of each track the share page plays; 0 = whole tracks. */
+  previewSec: number;
   updatedAt: string;
 }
 
@@ -172,7 +174,7 @@ export const api = {
       get: (id: string) => call<Playlist>(`/api/box/playlists/${enc(id)}`),
       create: (title: string, items: string[] = []) =>
         call<Playlist>('/api/box/playlists', { method: 'POST', body: JSON.stringify({ title, items }) }),
-      update: (id: string, patch: { title?: string; description?: string; items?: string[] }) =>
+      update: (id: string, patch: { title?: string; description?: string; items?: string[]; previewSec?: number }) =>
         call<Playlist>(`/api/box/playlists/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
       remove: (id: string) => call(`/api/box/playlists/${enc(id)}`, { method: 'DELETE' }),
       setCover: async (id: string, blob: Blob) => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Copy, ExternalLink, Film, Folder, ImagePlus, Link2, ListMusic, Music, Pause, Play, Plus, Trash2, Upload, X,
@@ -159,6 +159,28 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
     setPaused(false);
     setPlayingPath(next ?? null);
   };
+  // Previews: like the share page, play previewSec seconds of each track (from 30 s in when it's long enough).
+  const previewSec = q.data?.previewSec ?? 0;
+  const clipStart = useRef(0);
+  const nextTrack = () => (playIndex + 1 < items.length ? playAt(playIndex + 1) : setPlayingPath(null));
+  const clipProps = previewSec
+    ? {
+        onLoadedMetadata: (e: SyntheticEvent<HTMLMediaElement>) => {
+          const el = e.currentTarget, d = el.duration;
+          clipStart.current = isFinite(d) && d > previewSec + 45 ? 30 : 0;
+          if (clipStart.current) el.currentTime = clipStart.current;
+          el.volume = 1;
+        },
+        onTimeUpdate: (e: SyntheticEvent<HTMLMediaElement>) => {
+          const el = e.currentTarget;
+          if (el.paused) return;
+          const t = el.currentTime, start = clipStart.current, end = start + previewSec;
+          if (t < start - 1 || t > end + 1) { el.currentTime = start; return; }
+          el.volume = Math.max(0, Math.min(1, end - t));
+          if (t >= end) { el.pause(); el.volume = 1; nextTrack(); }
+        },
+      }
+    : {};
   const toggleTrack = (path: string) => {
     if (playingPath !== path) return playAt(items.indexOf(path));
     const el = player.current;
@@ -198,6 +220,15 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
       return api.box.playlists.share(id);
     },
     onSuccess: () => void q.refetch().then(() => qc.invalidateQueries({ queryKey: ['playlists'] })),
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+
+  const setPreview = useMutation({
+    mutationFn: (sec: number) => api.box.playlists.update(id, { previewSec: sec }),
+    onSuccess: (np) => {
+      fresh(np);
+      toast(np.previewSec ? `Listeners hear ${np.previewSec}-second previews.` : 'Listeners hear whole tracks.');
+    },
     onError: (e) => toast((e as Error).message, 'error'),
   });
 
@@ -341,6 +372,24 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
         )}
       </section>
 
+      <section className="rounded-lg border border-line p-3 flex flex-wrap items-center gap-3" aria-label="Previews">
+        <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-[220px]">
+          <input
+            type="checkbox"
+            className="accent-[#ff3d5a] w-4 h-4"
+            checked={previewSec > 0}
+            disabled={setPreview.isPending}
+            onChange={(e) => setPreview.mutate(e.currentTarget.checked ? 15 : 0)}
+          />
+          <span>
+            <span className="font-semibold">15-second previews</span>
+            <span className="block text-xs text-muted">
+              {previewSec > 0 ? `Plays ${previewSec} s of each track, from 30 s in, then moves on.` : 'Off: tracks play all the way through.'}
+            </span>
+          </span>
+        </label>
+      </section>
+
       <section aria-label="Tracks">
         <div className="flex items-center gap-3 mb-2">
           <h3 className="font-semibold flex-1">
@@ -368,7 +417,8 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
                 playsInline
                 onPlay={() => setPaused(false)}
                 onPause={() => setPaused(true)}
-                onEnded={() => (playIndex + 1 < items.length ? playAt(playIndex + 1) : setPlayingPath(null))}
+                onEnded={nextTrack}
+                {...clipProps}
               />
             ) : (
               <audio
@@ -380,7 +430,8 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
                 autoPlay
                 onPlay={() => setPaused(false)}
                 onPause={() => setPaused(true)}
-                onEnded={() => (playIndex + 1 < items.length ? playAt(playIndex + 1) : setPlayingPath(null))}
+                onEnded={nextTrack}
+                {...clipProps}
               />
             )}
             <p className="px-3 py-1.5 text-xs text-white/80 bg-black truncate">

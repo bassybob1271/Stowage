@@ -39,6 +39,7 @@ export async function openDb(url: string): Promise<Db> {
     const { drizzle } = await import('drizzle-orm/postgres-js');
     const client = postgres(url, { max: 10 });
     for (const stmt of schema.ddl('pg')) await client.unsafe(stmt);
+    for (const [table, col, def] of schema.ADDED_COLUMNS) await client.unsafe(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${def}`);
     return {
       dialect: 'pg',
       orm: drizzle(client) as unknown as BetterSQLite3Database,
@@ -54,6 +55,10 @@ export async function openDb(url: string): Promise<Db> {
   sqlite.pragma('journal_mode = WAL');
   sqlite.pragma('busy_timeout = 5000');
   for (const stmt of schema.ddl('sqlite')) sqlite.exec(stmt);
+  for (const [table, col, def] of schema.ADDED_COLUMNS) {
+    const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === col)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+  }
   return {
     dialect: 'sqlite',
     orm: drizzle(sqlite),

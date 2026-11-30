@@ -34,6 +34,8 @@ import { SITE_CSP } from './site.js';
 
 export const MAX_ITEMS = 200;
 export const MAX_COVER_BYTES = 1_500_000;
+/** Share pages play this many seconds of each track unless the owner turns previews off. */
+export const PREVIEW_SEC = 15;
 const VIDEO_OK = new Set(['video/mp4', 'video/x-m4v', 'video/webm', 'video/quicktime', 'video/ogg']);
 
 /** Audio of any kind, plus the video formats browsers can play. */
@@ -62,6 +64,8 @@ const createSchema = z.object({
   title: z.string().trim().min(1, 'give the playlist a name').max(120),
   description: z.string().trim().max(1000).default(''),
   items: z.array(z.string().min(1).max(1024)).max(MAX_ITEMS).default([]),
+  /** Seconds of each track the share page plays; 0 = whole tracks. */
+  previewSec: z.number().int().min(0).max(120).default(PREVIEW_SEC),
 });
 const patchSchema = createSchema.partial();
 
@@ -128,6 +132,7 @@ export function playlistRoutes(ctx: AppContext, box: BoxService) {
       coverUrl: p.cover ? `/api/box/playlists/${p.id}/cover?v=${encodeURIComponent(p.updatedAt)}` : null,
       shareUrl: shareUrl(c, p.shareToken),
       views: p.plays,
+      previewSec: p.previewSec,
       updatedAt: p.updatedAt,
     };
   };
@@ -158,6 +163,7 @@ export function playlistRoutes(ctx: AppContext, box: BoxService) {
         coverType: null,
         shareToken: null,
         plays: 0,
+        previewSec: body.previewSec,
         createdAt: now,
         updatedAt: now,
       };
@@ -177,6 +183,7 @@ export function playlistRoutes(ctx: AppContext, box: BoxService) {
       const set: Partial<typeof t.$inferInsert> = { updatedAt: new Date().toISOString() };
       if (body.title !== undefined) set.title = body.title;
       if (body.description !== undefined) set.description = body.description;
+      if (body.previewSec !== undefined) set.previewSec = body.previewSec;
       if (body.items !== undefined) set.items = JSON.stringify(await checkItems(p.accountId, body.items));
       await orm.update(t).set(set).where(eq(t.id, p.id));
       return c.json(view(c, { ...p, ...set } as typeof p));
@@ -403,7 +410,7 @@ audio{width:100%;height:36px;grid-column:1/-1}
 
 const NOTE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="#ff3d5a" stroke-width="1.5" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
 
-function playerHtml(p: { title: string; description: string; items: string; cover: string | null }, token: string, origin: string) {
+function playerHtml(p: { title: string; description: string; items: string; cover: string | null; previewSec?: number }, token: string, origin: string) {
   const items = parseItems(p.items);
   const base = `/p/${token}`;
   const tracks = items
@@ -415,6 +422,7 @@ function playerHtml(p: { title: string; description: string; items: string; cove
     })
     .join('');
   const count = `${items.length} ${items.length === 1 ? 'track' : 'tracks'}`;
+  const preview = Math.max(0, Math.floor(p.previewSec ?? 0));
   const og = [
     `<meta property="og:type" content="music.playlist">`,
     `<meta property="og:title" content="${esc(p.title)}">`,
@@ -425,11 +433,11 @@ function playerHtml(p: { title: string; description: string; items: string; cove
     `<meta name="robots" content="noindex">`,
   ].join('\n');
   const body = `
-<div class="wrap">
+<div class="wrap" data-preview="${preview}">
   <header class="top">
     <div class="art">${p.cover ? `<img src="${base}/cover" alt="">` : NOTE_SVG}</div>
     <div>
-      <div class="kicker">Playlist · ${count}</div>
+      <div class="kicker">Playlist · ${count}${preview ? ` · ${preview}-second previews` : ''}</div>
       <h1>${esc(p.title)}</h1>
       ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
       <div class="actions">${items.length ? '<button class="btn go" type="button" id="playall">▶ Play</button><button class="btn" type="button" id="shuffle">Shuffle</button>' : ''}</div>
@@ -458,6 +466,10 @@ export const playerJs = String.raw`
   if (!buttons.length) return;
   const audio = $('audio'), video = $('video'), stage = $('stage'), bar = $('bar'), now = $('now'), toggle = $('toggle');
   const pageTitle = document.title;
+  // Preview mode: play PREVIEW seconds of each track (from 30 s in when the track is long enough), then move on.
+  const wrap = document.querySelector('[data-preview]');
+  const PREVIEW = Number(wrap ? wrap.getAttribute('data-preview') : 0) || 0;
+  let clipStart = 0;
   let order = buttons.map((_, i) => i), pos = -1;
   const media = () => (buttons[order[pos]] && buttons[order[pos]].dataset.kind === 'video' ? video : audio);
   const icon = () => { toggle.textContent = media().paused ? '▶' : '⏸'; };
@@ -481,6 +493,21 @@ export const playerJs = String.raw`
   buttons.forEach((b) => b.addEventListener('click', () => { order = buttons.map((_, i) => i); play(Number(b.dataset.i)); }));
   [audio, video].forEach((el) => {
     el.addEventListener('ended', () => play(pos + 1));
+    if (PREVIEW) {
+      el.addEventListener('loadedmetadata', () => {
+        const d = el.duration;
+        clipStart = isFinite(d) && d > PREVIEW + 45 ? 30 : 0;
+        if (clipStart) el.currentTime = clipStart;
+        el.volume = 1;
+      });
+      el.addEventListener('timeupdate', () => {
+        if (el !== media() || el.paused) return;
+        const t = el.currentTime, end = clipStart + PREVIEW;
+        if (t < clipStart - 1 || t > end + 1) { el.currentTime = clipStart; return; } // stay inside the preview
+        el.volume = Math.max(0, Math.min(1, end - t)); // fade out over the last second
+        if (t >= end) { el.pause(); el.volume = 1; play(pos + 1); }
+      });
+    }
     el.addEventListener('play', icon);
     el.addEventListener('pause', icon);
   });
