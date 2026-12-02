@@ -43,6 +43,7 @@ TRUST_PROXY=true
 NODE_ENV=production
 BAZZY_TV_URL=https://video.bazzy.tv
 BAZZY_LIVE_URL=https://live.bazzy.tv
+BAZZY_CHAT_URL=https://chat.bazzy.tv
 # Sign in with Bazzy TV (fill in once Bazzy TV is online):
 # BAZZY_AUTH_URL=https://video.bazzy.tv
 BAZZY_CLIENT_ID=bazzybox

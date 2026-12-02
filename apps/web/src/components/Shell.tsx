@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut, Menu, Search, Settings as SettingsIcon, Upload, X, Star, Clock, HardDrive, FolderUp, Wallet, ListMusic, CloudDownload, Tv, Radio } from 'lucide-react';
+import { LogOut, Menu, Search, Settings as SettingsIcon, Upload, X, Star, Clock, HardDrive, FolderUp, Wallet, ListMusic, CloudDownload, Tv, Radio, Video } from 'lucide-react';
 import type { MountInfo } from '@stowage/shared';
 import { api } from '../api';
 import { href, navigate, useLocation } from '../lib/router';
@@ -17,7 +17,7 @@ import { PlaylistMaker } from './PlaylistMaker';
 import { ImportDialog } from './ImportDialog';
 
 /** `account` = signed in with a BazzyBox account (one private mount, plan & credits instead of mount settings). */
-export function Shell({ account = false, sites }: { account?: boolean; sites?: { tv: string | null; live: string | null } }) {
+export function Shell({ account = false, sites }: { account?: boolean; sites?: { tv: string | null; live: string | null; chat?: string | null } }) {
   const loc = useLocation();
   const qc = useQueryClient();
   const mounts = useQuery({ queryKey: ['mounts'], queryFn: () => api.mounts(), refetchInterval: 60_000 });
@@ -103,6 +103,17 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
           />
         </div>
         <div className="flex items-center gap-1 ml-auto">
+          {sites?.chat && (
+            <a
+              href={sites.chat}
+              className="btn border-[#f5c842] text-[#f5c842] hover:bg-[#f5c842] hover:text-black"
+              title="Bazzy Chat: video meetings with the same Bazzy account"
+              aria-label="Bazzy Chat"
+            >
+              <Video size={16} />
+              <span className="hidden sm:inline font-semibold">Chat</span>
+            </a>
+          )}
           {account && (
             <button
               className="btn border-[#ff3d5a] text-[#ff3d5a] hover:bg-[#ff3d5a] hover:text-white"
@@ -204,7 +215,7 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
   );
 }
 
-function Sidebar({ mounts, loading, active, onPlaylists, sites }: { mounts: MountInfo[]; loading: boolean; active: string | null; onPlaylists?: () => void; sites?: { tv: string | null; live: string | null } }) {
+function Sidebar({ mounts, loading, active, onPlaylists, sites }: { mounts: MountInfo[]; loading: boolean; active: string | null; onPlaylists?: () => void; sites?: { tv: string | null; live: string | null; chat?: string | null } }) {
   const recent = useStore(recentStore);
   const starred = useStore(starredStore);
   const go = (mount: string, path: string, isDir: boolean, name: string) => {
@@ -263,7 +274,7 @@ function Sidebar({ mounts, loading, active, onPlaylists, sites }: { mounts: Moun
           ))}
         </section>
       )}
-      {(sites?.tv || sites?.live) && (
+      {(sites?.tv || sites?.live || sites?.chat) && (
         <section className="mt-auto pt-2 border-t border-line">
           <h3 className="px-2 mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Bazzy</h3>
           {sites.tv && (
@@ -276,6 +287,12 @@ function Sidebar({ mounts, loading, active, onPlaylists, sites }: { mounts: Moun
             <a href={sites.live} className="flex items-center gap-2 px-2 py-1.5 rounded-md hover-row">
               <Radio size={15} className="shrink-0 text-[#ff3d5a]" />
               <span className="flex-1">Bazzy Live</span>
+            </a>
+          )}
+          {sites.chat && (
+            <a href={sites.chat} className="flex items-center gap-2 px-2 py-1.5 rounded-md hover-row">
+              <Video size={15} className="shrink-0 text-[#f5c842]" />
+              <span className="flex-1 font-semibold text-[#f5c842]">Bazzy Chat</span>
             </a>
           )}
         </section>
