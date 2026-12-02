@@ -29,6 +29,8 @@ export interface SiteOptions {
   tvUrl?: string;
   /** Link to Bazzy Live. */
   liveUrl?: string;
+  /** Link to Bazzy Chat (video meetings), shown in gold. */
+  chatUrl?: string;
   signupOpen: boolean;
 }
 
@@ -61,6 +63,7 @@ export function siteHtml(o: SiteOptions): string {
   }).join('');
   const tv = o.tvUrl ? esc(o.tvUrl) : '';
   const live = o.liveUrl ? esc(o.liveUrl) : '';
+  const chat = o.chatUrl ? esc(o.chatUrl) : '';
 
   return `<!doctype html>
 <html lang="en">
@@ -94,6 +97,7 @@ h3{font-size:19px;margin-bottom:6px}
 p{margin:0 0 12px;max-width:62ch}
 .mute{color:var(--mute)}
 nav{position:sticky;top:0;z-index:5;background:color-mix(in oklab,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+a.chat{color:#f5c842!important;font-weight:700}a.chat:hover{color:#ffd966!important}
 nav .wrap{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;padding:12px max(5vw,16px)}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;font-stretch:112%;font-size:19px}
 .dot{width:11px;height:11px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px color-mix(in oklab,var(--red) 25%,transparent)}
@@ -166,6 +170,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
     <a href="#faq">FAQ</a>
     ${tv ? `<a href="${tv}">Bazzy TV</a>` : ''}
     ${live ? `<a href="${live}">Live</a>` : ''}
+    ${chat ? `<a class="chat" href="${chat}">Chat</a>` : ''}
     <a href="/login">Sign in</a>
     <a class="btn go" href="${ctaHref}">${cta}</a>
   </div>
@@ -321,7 +326,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
 
 <footer class="band"><div class="wrap">
   <span>BazzyBox from Bazzy TV</span>
-  <span>${tv ? `<a href="${tv}">Watch on Bazzy TV</a> · ` : ''}${live ? `<a href="${live}">Bazzy Live</a> · ` : ''}<a href="/login">Sign in</a></span>
+  <span>${tv ? `<a href="${tv}">Watch on Bazzy TV</a> · ` : ''}${live ? `<a href="${live}">Bazzy Live</a> · ` : ''}${chat ? `<a class="chat" href="${chat}">Bazzy Chat</a> · ` : ''}<a href="/login">Sign in</a></span>
 </div></footer>
 <script src="/site.js"></script>
 </body>
