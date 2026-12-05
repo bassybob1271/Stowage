@@ -49,6 +49,8 @@ const schema = z.object({
   BAZZY_LIVE_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)).default('https://live.bazzy.tv'),
   /** Bazzy Chat, the video-meetings app (shown in gold). */
   BAZZY_CHAT_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)).default('https://chat.bazzy.tv'),
+  /** bazzy.tv home page: the Bazzy logo in the top corner of every page goes here. */
+  BAZZY_HOME_URL: z.string().url().default('https://bazzy.tv/?home'),
   /** BazzyBox's About page ("About" in the menu bar). Empty hides the link. */
   BAZZY_ABOUT_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)).default('https://bazzy.tv/about/box/'),
   /**

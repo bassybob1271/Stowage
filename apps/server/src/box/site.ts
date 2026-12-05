@@ -10,6 +10,9 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const usd = (credits: number) => `$${(credits / 100).toFixed(2)}`;
 
 /** Fonts come from Google; everything else is same-origin. */
+/** bazzy.tv home page: where the Bazzy logo in the top corner goes. */
+export const BAZZY_HOME = 'https://bazzy.tv/?home';
+
 export const SITE_CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -33,6 +36,8 @@ export interface SiteOptions {
   chatUrl?: string;
   /** BazzyBox's About page on bazzy.tv. */
   aboutUrl?: string;
+  /** bazzy.tv home, behind the Bazzy logo in the top corner. */
+  homeUrl?: string;
   signupOpen: boolean;
 }
 
@@ -67,6 +72,7 @@ export function siteHtml(o: SiteOptions): string {
   const live = o.liveUrl ? esc(o.liveUrl) : '';
   const chat = o.chatUrl ? esc(o.chatUrl) : '';
   const about = o.aboutUrl ? esc(o.aboutUrl) : '';
+  const home = esc(o.homeUrl ?? BAZZY_HOME);
 
   return `<!doctype html>
 <html lang="en">
@@ -102,6 +108,7 @@ p{margin:0 0 12px;max-width:62ch}
 nav{position:sticky;top:0;z-index:5;background:color-mix(in oklab,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 a.chat{color:#f5c842!important;font-weight:700}a.chat:hover{color:#ffd966!important}
 nav .wrap{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;padding:12px max(5vw,16px)}
+.home{display:flex;flex:none;margin-right:2px}.home img{width:36px;height:36px;border-radius:9px;box-shadow:0 0 0 1px rgba(255,255,255,.15)}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;font-stretch:112%;font-size:19px}
 .dot{width:11px;height:11px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px color-mix(in oklab,var(--red) 25%,transparent)}
 .links{display:flex;flex-wrap:wrap;gap:4px 16px;margin-left:auto;align-items:center;font-size:15px}
@@ -166,6 +173,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
 </head>
 <body>
 <nav><div class="wrap">
+  <a class="home" href="${home}" aria-label="Bazzy TV home" title="Bazzy TV home"><img src="/brand/bazzy-logo.webp" alt="" width="36" height="36"></a>
   <a class="brand" href="/"><span class="dot" aria-hidden="true"></span>BazzyBox</a>
   <div class="links">
     <a href="#pricing">Pricing</a>
