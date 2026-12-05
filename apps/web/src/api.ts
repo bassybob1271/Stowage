@@ -35,7 +35,7 @@ export interface Session {
   /** "Sign in with Bazzy TV" is configured. */
   bazzy?: boolean;
   /** Sister Bazzy sites (BazzyBox mode). */
-  sites?: { tv: string | null; live: string | null; chat?: string | null };
+  sites?: { tv: string | null; live: string | null; chat?: string | null; about?: string | null };
 }
 
 export interface BoxPlan {

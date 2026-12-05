@@ -49,6 +49,8 @@ const schema = z.object({
   BAZZY_LIVE_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)).default('https://live.bazzy.tv'),
   /** Bazzy Chat, the video-meetings app (shown in gold). */
   BAZZY_CHAT_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)).default('https://chat.bazzy.tv'),
+  /** BazzyBox's About page ("About" in the menu bar). Empty hides the link. */
+  BAZZY_ABOUT_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)).default('https://bazzy.tv/about/box/'),
   /**
    * "Sign in with Bazzy TV": the Bazzy TV website (bazzy-video) is the login provider.
    * Register BazzyBox in Bazzy TV's OAUTH_CLIENTS with redirect URI {APP_ORIGIN}/api/auth/bazzy/callback.

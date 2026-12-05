@@ -31,6 +31,8 @@ export interface SiteOptions {
   liveUrl?: string;
   /** Link to Bazzy Chat (video meetings), shown in gold. */
   chatUrl?: string;
+  /** BazzyBox's About page on bazzy.tv. */
+  aboutUrl?: string;
   signupOpen: boolean;
 }
 
@@ -64,6 +66,7 @@ export function siteHtml(o: SiteOptions): string {
   const tv = o.tvUrl ? esc(o.tvUrl) : '';
   const live = o.liveUrl ? esc(o.liveUrl) : '';
   const chat = o.chatUrl ? esc(o.chatUrl) : '';
+  const about = o.aboutUrl ? esc(o.aboutUrl) : '';
 
   return `<!doctype html>
 <html lang="en">
@@ -168,6 +171,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
     <a href="#pricing">Pricing</a>
     <a href="#switch">Why switch</a>
     <a href="#faq">FAQ</a>
+    ${about ? `<a href="${about}">About</a>` : ''}
     ${tv ? `<a href="${tv}">Bazzy TV</a>` : ''}
     ${live ? `<a href="${live}">Live</a>` : ''}
     ${chat ? `<a class="chat" href="${chat}">Chat</a>` : ''}
