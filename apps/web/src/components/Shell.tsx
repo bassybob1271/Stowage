@@ -17,7 +17,7 @@ import { PlaylistMaker } from './PlaylistMaker';
 import { ImportDialog } from './ImportDialog';
 
 /** `account` = signed in with a BazzyBox account (one private mount, plan & credits instead of mount settings). */
-export function Shell({ account = false, sites }: { account?: boolean; sites?: { tv: string | null; live: string | null; chat?: string | null; about?: string | null } }) {
+export function Shell({ account = false, sites }: { account?: boolean; sites?: { tv: string | null; live: string | null; chat?: string | null; about?: string | null; home?: string } }) {
   const loc = useLocation();
   const qc = useQueryClient();
   const mounts = useQuery({ queryKey: ['mounts'], queryFn: () => api.mounts(), refetchInterval: 60_000 });
@@ -87,6 +87,9 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
         <button className="btn btn-icon md:hidden" aria-label="Open sidebar" onClick={() => setDrawer(true)}>
           <Menu size={20} />
         </button>
+        <a href={sites?.home ?? 'https://bazzy.tv/?home'} aria-label="Bazzy TV home" title="Bazzy TV home" className="shrink-0">
+          <img src="/brand/bazzy-logo.webp" alt="" width={32} height={32} className="w-8 h-8 rounded-lg ring-1 ring-white/15" />
+        </a>
         <a href="/" onClick={(e) => (e.preventDefault(), list[0] && navigate(href(list[0].id)))} className="flex items-center gap-2 font-semibold tracking-tight mr-2">
           <img src="/favicon.svg" alt="" className="w-6 h-6" />
           <span className="hidden sm:inline">BazzyBox</span>
@@ -220,7 +223,7 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
   );
 }
 
-function Sidebar({ mounts, loading, active, onPlaylists, sites }: { mounts: MountInfo[]; loading: boolean; active: string | null; onPlaylists?: () => void; sites?: { tv: string | null; live: string | null; chat?: string | null; about?: string | null } }) {
+function Sidebar({ mounts, loading, active, onPlaylists, sites }: { mounts: MountInfo[]; loading: boolean; active: string | null; onPlaylists?: () => void; sites?: { tv: string | null; live: string | null; chat?: string | null; about?: string | null; home?: string } }) {
   const recent = useStore(recentStore);
   const starred = useStore(starredStore);
   const go = (mount: string, path: string, isDir: boolean, name: string) => {
