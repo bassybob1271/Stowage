@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown, ArrowUp, ChevronRight, Download, FolderPlus, LayoutGrid, List, Trash2, MoveRight, Pencil, Link2, Hash, Star,
-  ExternalLink, RefreshCw, Share2, MessageSquare, ListMusic } from 'lucide-react';
+  ExternalLink, RefreshCw, Share2, MessageSquare, ListMusic, UploadCloud } from 'lucide-react';
 import type { FileStat, MountInfo } from '@stowage/shared';
 import { api, downloadUrl, thumbUrl, zipUrl, ApiError } from '../api';
 import { href, navigate } from '../lib/router';
@@ -459,31 +459,70 @@ export function FileBrowser({ mount, path, open, filter }: { mount: MountInfo; p
         if (!(ev.currentTarget as Node).contains(ev.relatedTarget as Node | null)) setDropTarget((t) => (t === dest ? null : t));
       },
       onDrop: async (ev: DragEvent) => {
+        (ev.nativeEvent as any).bzHandled = true;
         ev.preventDefault();
         ev.stopPropagation();
         setDropTarget(null);
         setDragOver(false);
         const raw = ev.dataTransfer.getData(DRAG_TYPE);
         if (raw) return void act.moveInto(JSON.parse(raw) as string[], dest);
-        const items = ev.dataTransfer.items;
-        let files = items ? await collectDropped(items) : [];
-        if (!files.length) files = [...ev.dataTransfer.files].map((f) => ({ file: f, relPath: f.name }));
-        if (files.length) enqueue(files, mount.id, dest);
+        await uploadDropped(ev.dataTransfer, dest);
       },
     };
   }
 
   async function onDrop(ev: DragEvent) {
+    (ev.nativeEvent as any).bzHandled = true;
     ev.preventDefault();
     setDragOver(false);
     setDropTarget(null);
     if (ev.dataTransfer.types.includes(DRAG_TYPE)) return; // dropped back where it was
-    if (mount.readOnly) return toast('This mount is read-only', 'error');
-    const items = ev.dataTransfer.items;
-    let files = items ? await collectDropped(items) : [];
-    if (!files.length) files = [...ev.dataTransfer.files].map((f) => ({ file: f, relPath: f.name }));
-    if (files.length) enqueue(files, mount.id, path);
+    await uploadDropped(ev.dataTransfer, path);
   }
+
+  /** Upload everything in a drop (files and whole folders, any number) into `dest`. */
+  async function uploadDropped(dt: DataTransfer, dest: string) {
+    if (mount.readOnly) return void toast('This mount is read-only', 'error');
+    const items = dt.items;
+    const loose = [...dt.files];   // read before any await: the browser empties the drop afterwards
+    let files = items ? await collectDropped(items) : [];
+    if (!files.length) files = loose.map((f) => ({ file: f, relPath: f.name }));
+    if (!files.length) return void toast('Nothing to upload in that drop (empty folders?)', 'error');
+    enqueue(files, mount.id, dest);
+    const folders = new Set(files.filter((f) => f.relPath.includes('/')).map((f) => f.relPath.split('/')[0]));
+    toast(`Uploading ${files.length} file${files.length === 1 ? '' : 's'}${folders.size ? ` from ${folders.size} folder${folders.size === 1 ? '' : 's'}` : ''} to ${dest || mount.label}`);
+  }
+
+  // Drop anywhere on the page: the header, sidebar or an empty spot all upload into the folder you're in,
+  // and a drop that misses never makes the browser open the file instead.
+  const [pageDrag, setPageDrag] = useState(false);
+  const dropRef = useRef(uploadDropped);
+  dropRef.current = uploadDropped;
+  useEffect(() => {
+    let depth = 0;
+    const isFiles = (e: globalThis.DragEvent) => !!e.dataTransfer && e.dataTransfer.types.includes('Files') && !e.dataTransfer.types.includes(DRAG_TYPE);
+    const enter = (e: globalThis.DragEvent) => { if (!isFiles(e)) return; depth++; setPageDrag(true); };
+    const leave = (e: globalThis.DragEvent) => { if (!isFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) setPageDrag(false); };
+    const over = (e: globalThis.DragEvent) => { if (!isFiles(e)) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = mount.readOnly ? 'none' : 'copy'; };
+    const drop = (e: globalThis.DragEvent) => {
+      depth = 0;
+      setPageDrag(false);
+      if (!isFiles(e)) return;
+      e.preventDefault();
+      if ((e as any).bzHandled) return;   // a folder or the file list already took it
+      void dropRef.current(e.dataTransfer!, path);
+    };
+    window.addEventListener('dragenter', enter);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragenter', enter);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  }, [mount.id, mount.readOnly, path]);
 
   const crumbs = path ? path.split('/') : [];
   const previewFiles = useMemo(() => entries.filter((e) => !e.isDir), [entries]);
@@ -492,6 +531,22 @@ export function FileBrowser({ mount, path, open, filter }: { mount: MountInfo; p
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
+      {/* Drop-anywhere overlay: shows while files or folders are dragged over the page */}
+      {pageDrag && !mount.readOnly && (
+        <div className="fixed inset-0 z-[60] pointer-events-none p-4 sm:p-8">
+          <div className={`h-full w-full rounded-3xl border-4 border-dashed grid place-items-center transition-colors
+                           ${dropTarget !== null ? 'border-line bg-black/10' : 'border-[var(--color-accent)] bg-[var(--color-accent)]/10 backdrop-blur-[2px]'}`}>
+            <div className="text-center px-6 py-5 rounded-2xl bg-[var(--color-bg,#111)]/90 shadow-2xl">
+              <UploadCloud size={44} className="mx-auto mb-2 text-accent" />
+              <div className="text-xl font-semibold">Drop to upload</div>
+              <div className="text-sm text-muted mt-1">
+                Files and whole folders go into <b className="text-[var(--color-fg,inherit)]">{dropTarget !== null ? (dropTarget || mount.label) : (path || mount.label)}</b>
+              </div>
+              <div className="text-xs text-muted mt-2">Or drop onto a folder to put them there</div>
+            </div>
+          </div>
+        </div>
+      )}
       {/* toolbar */}
       <div className="shrink-0 flex items-center gap-1 px-3 py-2 border-b border-line flex-wrap">
         <nav aria-label="Breadcrumb" className="flex items-center gap-0.5 text-sm min-w-0 flex-1 overflow-x-auto">
