@@ -17,7 +17,7 @@ import { PlaylistMaker } from './PlaylistMaker';
 import { ImportDialog } from './ImportDialog';
 
 /** `account` = signed in with a BazzyBox account (one private mount, plan & credits instead of mount settings). */
-export function Shell({ account = false, sites }: { account?: boolean; sites?: { tv: string | null; live: string | null; chat?: string | null } }) {
+export function Shell({ account = false, sites }: { account?: boolean; sites?: { tv: string | null; live: string | null; chat?: string | null; about?: string | null } }) {
   const loc = useLocation();
   const qc = useQueryClient();
   const mounts = useQuery({ queryKey: ['mounts'], queryFn: () => api.mounts(), refetchInterval: 60_000 });
@@ -103,6 +103,11 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
           />
         </div>
         <div className="flex items-center gap-1 ml-auto">
+          {sites?.about && (
+            <a href={sites.about} className="btn hidden sm:inline-flex" title="What BazzyBox is and why we built it">
+              About
+            </a>
+          )}
           {sites?.chat && (
             <a
               href={sites.chat}
@@ -215,7 +220,7 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
   );
 }
 
-function Sidebar({ mounts, loading, active, onPlaylists, sites }: { mounts: MountInfo[]; loading: boolean; active: string | null; onPlaylists?: () => void; sites?: { tv: string | null; live: string | null; chat?: string | null } }) {
+function Sidebar({ mounts, loading, active, onPlaylists, sites }: { mounts: MountInfo[]; loading: boolean; active: string | null; onPlaylists?: () => void; sites?: { tv: string | null; live: string | null; chat?: string | null; about?: string | null } }) {
   const recent = useStore(recentStore);
   const starred = useStore(starredStore);
   const go = (mount: string, path: string, isDir: boolean, name: string) => {
