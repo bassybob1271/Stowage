@@ -30,7 +30,7 @@ import type { Db } from '../db/index.js';
 import { parseRange, serveFile } from '../serve.js';
 import { log } from '../log.js';
 import { BoxError, accountIdOf, type BoxService } from './service.js';
-import { SITE_CSP } from './site.js';
+import { BAZZY_HOME, SITE_CSP } from './site.js';
 
 export const MAX_ITEMS = 200;
 export const MAX_COVER_BYTES = 1_500_000;
@@ -370,6 +370,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system
 a{color:inherit}
 h1{font-stretch:112%;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0;font-size:clamp(30px,5vw,52px);text-wrap:balance}
 .wrap{max-width:1000px;margin:0 auto;padding:clamp(20px,5vw,56px) max(4vw,16px)}
+.home{position:absolute;top:16px;left:16px;z-index:5;display:flex}.home img{width:36px;height:36px;border-radius:9px;box-shadow:0 0 0 1px rgba(255,255,255,.15)}
 .top{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(20px,4vw,40px);align-items:end}
 .art{aspect-ratio:1;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,#2a1118,#15171c 60%);box-shadow:0 24px 60px -20px #000;display:grid;place-items:center}
 .art img{width:100%;height:100%;object-fit:cover;display:block}
@@ -433,6 +434,7 @@ function playerHtml(p: { title: string; description: string; items: string; cove
     `<meta name="robots" content="noindex">`,
   ].join('\n');
   const body = `
+<a class="home" href="${BAZZY_HOME}" aria-label="Bazzy TV home" title="Bazzy TV home"><img src="/brand/bazzy-logo.webp" alt="" width="36" height="36"></a>
 <div class="wrap" data-preview="${preview}">
   <header class="top">
     <div class="art">${p.cover ? `<img src="${base}/cover" alt="">` : NOTE_SVG}</div>

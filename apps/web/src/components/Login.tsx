@@ -41,6 +41,9 @@ function CodeLogin({ onSuccess }: { onSuccess: () => void }) {
 
   return (
     <main className="h-full grid place-items-center px-4 bg-panel">
+      <a href="https://bazzy.tv/?home" aria-label="Bazzy TV home" title="Bazzy TV home" className="fixed top-4 left-4">
+        <img src="/brand/bazzy-logo.webp" alt="" width={36} height={36} className="w-9 h-9 rounded-lg ring-1 ring-white/15" />
+      </a>
       <form onSubmit={submit} className="w-full max-w-xs flex flex-col gap-3" aria-describedby="login-error">
         <div className="flex items-center gap-2 mb-2 justify-center">
           <img src="/favicon.svg" alt="" className="w-7 h-7" />
@@ -104,6 +107,9 @@ function BoxLogin({ onSuccess, onOwner, bazzy }: { onSuccess: () => void; onOwne
 
   return (
     <main className="h-full grid place-items-center px-4 bg-panel">
+      <a href="https://bazzy.tv/?home" aria-label="Bazzy TV home" title="Bazzy TV home" className="fixed top-4 left-4">
+        <img src="/brand/bazzy-logo.webp" alt="" width={36} height={36} className="w-9 h-9 rounded-lg ring-1 ring-white/15" />
+      </a>
       <form onSubmit={submit} className="w-full max-w-sm flex flex-col gap-3" aria-describedby="box-error">
         <div className="flex items-center gap-2 mb-1 justify-center">
           <img src="/favicon.svg" alt="" className="w-7 h-7" />
