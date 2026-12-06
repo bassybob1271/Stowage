@@ -41,6 +41,8 @@ const schema = z.object({
   /** Mount (from mounts.yaml) that holds every user's files, each under u/<id>/. Point it at Backblaze B2. */
   BOX_MOUNT: z.string().default('box'),
   BOX_FREE_GB: z.coerce.number().positive().default(10),
+  /** House accounts (Bazzy's own team), comma-separated emails: no storage limit and no sending charges. */
+  BOX_HOUSE_EMAILS: z.string().default('').transform((s) => s.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)),
   /** open = anyone can sign up; closed = only existing accounts. */
   BOX_SIGNUP: z.enum(['open', 'closed']).default('open'),
   /** Bazzy TV video site, linked from the BazzyBox website. Empty hides the link. */
