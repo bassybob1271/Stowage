@@ -13,3 +13,5 @@ pnpm --filter "@stowage/server..." build >/dev/null
 launchctl kickstart -k "gui/$(id -u)/io.bazzy.stack"
 sleep 8
 curl -fs http://127.0.0.1:8787/api/health >/dev/null && echo "✅ BazzyBox updated and running" || echo "⚠️  Updated, but BazzyBox didn't answer yet: tail -20 ~/Library/Logs/bazzy.log"
+# Turn on auto-update once, so future merges go live by themselves.
+if ! launchctl print "gui/$(id -u)/io.bazzy.box.autoupdate" >/dev/null 2>&1; then bash deploy/mac-mini/auto-update.sh install; fi
