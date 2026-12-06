@@ -327,7 +327,18 @@ export function createApp(ctx: AppContext) {
         },
       }),
     );
-    app.use('*', serveStatic({ root: relative(process.cwd(), dist) }));
+    app.use(
+      '*',
+      serveStatic({
+        root: relative(process.cwd(), dist),
+        // index.html served for "/" names this build's assets: never let a browser keep an old one.
+        onFound: (p, c) => {
+          if (p.endsWith('.html')) c.header('Cache-Control', 'no-cache');
+        },
+      }),
+    );
+    // An asset from an older build that's gone: a real 404, never the page (a page sent as a script breaks the app).
+    app.get('/assets/*', (c: Context) => c.text('Not found', 404));
     // The page itself must never be cached: it names this build's hashed assets, so an old copy keeps old features.
     app.get('*', (c: Context) => {
       c.header('Cache-Control', 'no-cache');

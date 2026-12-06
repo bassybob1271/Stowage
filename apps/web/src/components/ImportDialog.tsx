@@ -44,6 +44,23 @@ function useCopyRate(job: ImportJob) {
   return (last.b - first.b) / secs;
 }
 
+const DATE_FILTERS = {
+  any: { label: 'Any date', days: 0 },
+  week: { label: 'Past week', days: 7 },
+  month: { label: 'Past month', days: 31 },
+  year: { label: 'Past year', days: 366 },
+  older: { label: 'Older than a year', days: -366 },
+} as const;
+const SIZE_FILTERS = {
+  any: { label: 'Any size', min: 0, max: Infinity },
+  small: { label: 'Under 100 MB', min: 0, max: 100e6 },
+  mid: { label: '100 MB – 1 GB', min: 100e6, max: 1e9 },
+  big: { label: 'Over 1 GB', min: 1e9, max: Infinity },
+  huge: { label: 'Over 10 GB', min: 10e9, max: Infinity },
+} as const;
+type DateFilter = keyof typeof DATE_FILTERS;
+type SizeFilter = keyof typeof SIZE_FILTERS;
+
 const ACTIVE = new Set(['scanning', 'running', 'paused']);
 const STATE_LABEL: Record<ImportJob['state'], string> = {
   scanning: 'Counting files…',
@@ -231,6 +248,9 @@ function Picker({ label, onStarted }: { label?: string | null; onStarted: () => 
   const [path, setPath] = useState('');
   const [picked, setPicked] = useState<Map<string, DropboxEntry>>(new Map());
   const [find, setFind] = useState('');
+  const [when, setWhen] = useState<DateFilter>('any');
+  const [size, setSize] = useState<SizeFilter>('any');
+  const filtering = when !== 'any' || size !== 'any';
   const [sort, setSort] = useState<{ by: 'name' | 'date' | 'size'; desc: boolean }>({ by: 'name', desc: false });
   const list = useQuery({ queryKey: ['dropbox-list', path], queryFn: () => api.box.importer.list(path) });
   useEffect(() => setFind(''), [path]);
@@ -257,7 +277,20 @@ function Picker({ label, onStarted }: { label?: string | null; onStarted: () => 
   const all = list.data?.entries;
   const entries = useMemo(() => {
     const q = find.trim().toLowerCase();
-    const rows = (all ?? []).filter((e) => !q || e.name.toLowerCase().includes(q));
+    const d = DATE_FILTERS[when].days;
+    const cut = Date.now() - Math.abs(d) * 86_400_000;
+    const sz = SIZE_FILTERS[size];
+    const rows = (all ?? []).filter((e) => {
+      if (q && !e.name.toLowerCase().includes(q)) return false;
+      // A date or size filter is about files: folders have neither, so they step aside while one is on.
+      if ((d || size !== 'any') && e.folder) return false;
+      if (d) {
+        const t = e.modified ? Date.parse(e.modified) : NaN;
+        if (Number.isNaN(t) || (d > 0 ? t < cut : t >= cut)) return false;
+      }
+      if (size !== 'any' && (e.size < sz.min || e.size >= sz.max)) return false;
+      return true;
+    });
     const dir = sort.desc ? -1 : 1;
     const cmp = (a: DropboxEntry, b: DropboxEntry) => {
       if (sort.by === 'date') return ((a.modified ?? '') < (b.modified ?? '') ? -1 : (a.modified ?? '') > (b.modified ?? '') ? 1 : 0) * dir || a.name.localeCompare(b.name);
@@ -266,7 +299,8 @@ function Picker({ label, onStarted }: { label?: string | null; onStarted: () => 
     };
     // Folders stay on top (they have no date or size of their own); each group follows the chosen order.
     return [...rows].sort((a, b) => (a.folder === b.folder ? cmp(a, b) : a.folder ? -1 : 1));
-  }, [all, find, sort]);
+  }, [all, find, sort, when, size]);
+  const filteredSize = filtering ? entries.reduce((n, e) => n + e.size, 0) : 0;
   const sortBy = (by: 'name' | 'date' | 'size') =>
     setSort((s) => (s.by === by ? { by, desc: !s.desc } : { by, desc: by !== 'name' }));
   const Head = ({ by, label, className }: { by: 'name' | 'date' | 'size'; label: string; className: string }) => (
@@ -290,6 +324,21 @@ function Picker({ label, onStarted }: { label?: string | null; onStarted: () => 
             <button className="hover:underline" onClick={() => setPath('/' + crumbs.slice(0, i + 1).join('/'))}>{c}</button>
           </span>
         ))}
+      </div>
+
+      <div className="flex items-center gap-2 text-xs flex-wrap">
+        <select className="rounded-md border border-line bg-panel px-2 py-1" aria-label="Filter by date" value={when} onChange={(e) => setWhen(e.target.value as DateFilter)}>
+          {Object.entries(DATE_FILTERS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+        </select>
+        <select className="rounded-md border border-line bg-panel px-2 py-1" aria-label="Filter by size" value={size} onChange={(e) => setSize(e.target.value as SizeFilter)}>
+          {Object.entries(SIZE_FILTERS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+        </select>
+        {filtering && (
+          <>
+            <span className="text-muted">Files only · {entries.length} match · {fmtBytes(filteredSize)}</span>
+            <button className="hover:underline text-muted" onClick={() => { setWhen('any'); setSize('any'); }}>Clear</button>
+          </>
+        )}
       </div>
 
       <div className="rounded-lg border border-line max-h-80 overflow-y-auto">
@@ -321,7 +370,7 @@ function Picker({ label, onStarted }: { label?: string | null; onStarted: () => 
               onChange={(e) => setFind(e.target.value)}
             />
           </label>
-          <span className="whitespace-nowrap">{list.isFetching ? 'Loading…' : find ? `${entries.length} of ${all?.length ?? 0}` : `${entries.length} items`}</span>
+          <span className="whitespace-nowrap">{list.isFetching ? 'Loading…' : find || filtering ? `${entries.length} of ${all?.length ?? 0}` : `${entries.length} items`}</span>
         </div>
         <div className="flex items-center gap-2 px-3 py-1 border-b border-line text-[11px] uppercase tracking-wide text-muted sticky top-[37px] bg-panel">
           <span className="w-[13px] shrink-0" />
@@ -330,7 +379,7 @@ function Picker({ label, onStarted }: { label?: string | null; onStarted: () => 
           <Head by="size" label="Size" className="w-16 justify-end shrink-0" />
         </div>
         {list.isError && <div className="p-3 text-red-500">{(list.error as Error).message}</div>}
-        {!list.isPending && entries.length === 0 && !list.isError && <div className="p-3 text-muted">{find ? `Nothing here matches “${find}”.` : 'This folder is empty.'}</div>}
+        {!list.isPending && entries.length === 0 && !list.isError && <div className="p-3 text-muted">{find || filtering ? 'Nothing in this folder matches.' : 'This folder is empty.'}</div>}
         {entries.map((e) => (
           <div key={e.path} className="flex items-center gap-2 px-3 py-1.5 hover:bg-[var(--hover)]">
             <input type="checkbox" aria-label={`Select ${e.name}`} checked={picked.has(e.path)} onChange={() => toggle(e)} />
