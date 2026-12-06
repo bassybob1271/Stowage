@@ -1,0 +1,15 @@
+#!/bin/bash
+# Update BazzyBox (and Bazzy Live) on this Mac from GitHub, rebuild, restart.
+# Short enough to type by hand:   ~/Stowage/update
+set -e
+cd "$(dirname "$0")"
+eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || true)"
+export PATH="$(brew --prefix node@22 2>/dev/null)/bin:$PATH"
+git checkout -q -- deploy/mac-mini/find-lost-files.mjs 2>/dev/null || true
+git pull --ff-only
+pnpm install --frozen-lockfile --prefer-offline >/dev/null
+pnpm --filter @stowage/web build >/dev/null
+pnpm --filter "@stowage/server..." build >/dev/null
+launchctl kickstart -k "gui/$(id -u)/io.bazzy.stack"
+sleep 8
+curl -fs http://127.0.0.1:8787/api/health >/dev/null && echo "✅ BazzyBox updated and running" || echo "⚠️  Updated, but BazzyBox didn't answer yet: tail -20 ~/Library/Logs/bazzy.log"
