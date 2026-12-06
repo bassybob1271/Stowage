@@ -194,6 +194,19 @@ describe('share links', () => {
   });
 });
 
+describe('house accounts', () => {
+  it('have no storage limit and are never charged for sending', async () => {
+    const house = new BoxService({ ...cfg, BOX_HOUSE_EMAILS: ['team@bazzy.tv'] }, db, ctx.mounts);
+    const t = await house.signup('Team@Bazzy.tv', 'correct horse battery');
+    const other = await house.signup('fan@example.com', 'correct horse battery');
+    await expect(house.checkUpload(t.id, 50 * 1024 ** 3)).resolves.toBeUndefined();
+    await expect(house.checkUpload(other.id, 50 * 1024 ** 3)).rejects.toMatchObject({ status: 507 });
+    await expect(house.chargeSend(t.id, 900 * 1024 ** 3)).resolves.toBeUndefined();
+    expect((await house.summary(t.id)).account.house).toBe(true);
+    expect((await house.summary(other.id)).account.house).toBe(false);
+  });
+});
+
 describe('meter and renewals', () => {
   it('renews Flex from the wallet, then drops to Free without deleting files', async () => {
     let clock = Date.now();

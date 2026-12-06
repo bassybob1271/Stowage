@@ -205,9 +205,20 @@ export class BoxService {
     );
   }
 
+  /** A house account (BOX_HOUSE_EMAILS): Bazzy's own team, never limited or charged. */
+  isHouse(a: { email: string }) {
+    return this.cfg.BOX_HOUSE_EMAILS.includes(a.email.toLowerCase());
+  }
+
+  /** Bytes this account may hold in all: its plan and wallet, or no limit for a house account. */
+  async roomFor(a: Account) {
+    return this.isHouse(a) ? Number.MAX_SAFE_INTEGER : allowedBytes(this.plan(a), await this.walletMcOf(a));
+  }
+
   /** Throw unless the account may store `incoming` more bytes. */
   async checkUpload(id: string, incoming: number) {
     const a = await this.get(id);
+    if (this.isHouse(a)) return;
     const plan = this.plan(a);
     const after = a.usedBytes + Math.max(0, incoming);
     if (after <= plan.includedBytes) return; // inside the plan: no need to ask the wallet
@@ -374,7 +385,7 @@ export class BoxService {
     if (days >= 1) {
       const used = await this.refreshUsage(id);
       const plan = this.plan(a);
-      const charge = dailyOverageMc(plan, used - plan.includedBytes) * days;
+      const charge = this.isHouse(a) ? 0 : dailyOverageMc(plan, used - plan.includedBytes) * days;
       if (charge > 0) await this.ledger(id, -charge, 'storage', `${fmtBytes(used - plan.includedBytes)} extra storage × ${days} day${days > 1 ? 's' : ''}`);
       await this.db.orm.update(t).set({ meteredAt: since + days * DAY_MS }).where(eq(t.id, id));
     }
@@ -396,7 +407,7 @@ export class BoxService {
   /** Account for a share-link download of `bytes`; throws 402 if the owner's allowance and wallet are used up. */
   async chargeSend(id: string, bytes: number) {
     const a = await this.get(id);
-    const charge = sendChargeMc(this.plan(a), a.sendBytes, bytes);
+    const charge = this.isHouse(a) ? 0 : sendChargeMc(this.plan(a), a.sendBytes, bytes);
     if (charge > 0 && (await this.walletMcOf(a)) < charge) throw new BoxError(402, "This link's owner has used up their sending allowance.", 'wallet');
     const t = this.db.t.accounts;
     await this.db.orm.update(t).set({ sendBytes: sql`${t.sendBytes} + ${bytes}` }).where(eq(t.id, id));
@@ -409,7 +420,7 @@ export class BoxService {
     const bal = await this.walletMcOf(a);
     const shared = Boolean(await this.bazzySub(id));
     return {
-      account: { id: a.id, email: a.email, createdAt: a.createdAt },
+      account: { id: a.id, email: a.email, createdAt: a.createdAt, house: this.isHouse(a) },
       plan: { id: plan.id, label: plan.label, priceCredits: plan.priceCredits, includedBytes: plan.includedBytes, periodEnd: a.periodEnd, overageCreditsPerTbMonth: plan.overageCreditsPerTbMonth },
       usage: { usedBytes: a.usedBytes, allowedBytes: allowedBytes(plan, bal), measuredAt: a.usageAt, sendBytes: a.sendBytes, sendFreeBytes: plan.sendFreeBytes },
       wallet: { credits: bal / 1000, shared, manageUrl: shared && (this.cfg.BAZZY_AUTH_URL ?? this.cfg.BAZZY_TV_URL) ? `${(this.cfg.BAZZY_AUTH_URL ?? this.cfg.BAZZY_TV_URL)!.replace(/\/$/, '')}/wallet` : null, dailyChargeCredits: dailyOverageMc(plan, a.usedBytes - plan.includedBytes) / 1000 },

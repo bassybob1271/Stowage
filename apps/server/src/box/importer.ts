@@ -19,7 +19,6 @@ import type { Config } from '../config.js';
 import { decrypt, encrypt } from '../crypto.js';
 import type { Db } from '../db/index.js';
 import { log } from '../log.js';
-import { allowedBytes } from './pricing.js';
 import { BoxError, fmtBytes, type BoxService } from './service.js';
 import { DropboxClient, type DropboxApp, type DropboxEntry } from './dropbox.js';
 
@@ -206,8 +205,7 @@ export class Importer {
     const total = items.reduce((n, f) => n + f.e.size, 0);
 
     const a = await this.box.get(job.accountId);
-    const plan = this.box.plan(a);
-    const room = allowedBytes(plan, await this.box.walletMcOf(a)) - a.usedBytes;
+    const room = (await this.box.roomFor(a)) - a.usedBytes;
     const j = this.db.t.importJobs;
     if (total > room) {
       await this.db.orm
