@@ -20,6 +20,7 @@
  * Public: GET /p/:token (player page), /p/:token/cover, /p/:token/t/:index/:name (Range), /p.js
  */
 import { internalKey, isInternal } from './internal-key.js';
+import { isProviderLimit } from '../storage-errors.js';
 import { randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { and, desc, eq } from 'drizzle-orm';
@@ -331,7 +332,11 @@ export function publicPlaylistRoutes(ctx: AppContext, box: BoxService) {
     const path = Number.isInteger(i) ? items[i] : undefined;
     if (!path || !playableKind(path)) return c.text('not found', 404);
     const a = box.mountFor(p.accountId).adapter;
-    const st = await a.stat(path).catch(() => null);
+    // A storage-provider limit is not a missing file: say so instead of "removed".
+    const st = await a.stat(path).catch((e) => {
+      if (isProviderLimit(e)) throw e;
+      return null;
+    });
     if (!st || st.isDir) return c.text('This track was removed.', 404);
     // Not billed: tools on this Mac (the Live reel), and the playlist's owner playing their own files.
     const ownerPlaying = accountIdOf((await ctx.sessions.read(c))?.sub) === p.accountId;
