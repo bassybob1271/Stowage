@@ -4,7 +4,7 @@
  * A job goes: scanning (list everything picked, add up the size, check it fits the member's plan)
  * → running (copy file by file, Dropbox → Backblaze B2, streamed, never held in memory) → done.
  * Everything is in the database, so a restart picks up where it left off: files already copied are
- * done, a file that's already in Box with the same size is skipped, a failed file is retried 3 times.
+ * done; importing a file again replaces the copy in Box; a failed file is retried 3 times.
  *
  * It reads from Dropbox and never changes anything there.
  *
@@ -245,7 +245,10 @@ export class Importer {
     const j = this.db.t.importJobs;
     try {
       const adapter = this.box.mountFor(accountId).adapter;
-      const existing = await adapter.stat(item.dest).catch(() => null);
+      // Only a retry may skip: an earlier try of this same item may have finished writing before it
+      // failed. A fresh import always copies, so re-importing a file replaces what's in BazzyBox
+      // (a same-size file can still be a different recording).
+      const existing = item.tries > 0 ? await adapter.stat(item.dest).catch(() => null) : null;
       if (existing && !existing.isDir && existing.size === item.size) {
         await this.db.orm.update(it).set({ state: 'skipped' }).where(eq(it.id, item.id));
       } else {

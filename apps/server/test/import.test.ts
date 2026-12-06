@@ -181,13 +181,13 @@ describe('Import from Dropbox', () => {
     expect(readFileSync(boxFile(id, 'From Dropbox/Album/Stems/Bass.wav'), 'utf8')).toBe('bass'); // retried past 2 failures
   });
 
-  it('skips files already in Box with the same size on a second import', async () => {
+  it('copies again on a second import, replacing what is in Box (a same-size file can be a different recording)', async () => {
     const before = calls.filter((u) => u.includes('/files/download')).length;
     const job = (await (await alice('/api/box/import/jobs', { method: 'POST', body: JSON.stringify({ paths: ['/Notes.txt'] }) })).json()) as { id: string };
     await work();
     const j = (await (await alice(`/api/box/import`)).json()) as { jobs: { id: string; state: string }[] };
     expect(j.jobs.find((x) => x.id === job.id)!.state).toBe('done');
-    expect(calls.filter((u) => u.includes('/files/download')).length).toBe(before);
+    expect(calls.filter((u) => u.includes('/files/download')).length).toBe(before + 1);
   });
 
   it('checks the plan before copying anything', async () => {
