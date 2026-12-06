@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { isProviderLimit, PROVIDER_LIMIT_MESSAGE } from './storage-errors.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -95,6 +96,12 @@ export function createApp(ctx: AppContext) {
     if (err instanceof ZodError) return c.json({ error: 'invalid request', issues: err.issues }, 400);
     const status = (err as { status?: number }).status;
     if (status && status >= 400 && status < 600) return c.json({ error: err.message }, status as 400);
+    if (isProviderLimit(err)) {
+      log.warn('storage.provider_limit', { path: c.req.path, error: err.message });
+      // Mazzy's public player shows the plain text under the track.
+      if (c.req.path.startsWith('/p/')) return c.text(PROVIDER_LIMIT_MESSAGE, 503);
+      return c.json({ error: PROVIDER_LIMIT_MESSAGE, code: 'provider_limit' }, 503);
+    }
     log.error('request.error', { path: c.req.path, error: err.message, stack: err.stack });
     return c.json({ error: 'internal error' }, 500);
   });

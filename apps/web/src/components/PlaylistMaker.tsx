@@ -153,10 +153,24 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
   const [playingPath, setPlayingPath] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const player = useRef<HTMLMediaElement | null>(null);
+  // Why the current track won't play, in plain words (missing file, storage limit, format…).
+  const [playError, setPlayError] = useState<string | null>(null);
+  const explainError = (path: string) => {
+    fetch(rawUrl(mount, path), { headers: { range: 'bytes=0-0' } })
+      .then(async (r) => {
+        if (r.ok) return 'This file is in your BazzyBox but this browser can’t play its format. Try another browser, or upload an MP3 or AAC copy.';
+        if (r.status === 404) return 'This file isn’t in your BazzyBox any more. Upload it again, then add it back.';
+        const body = await r.json().catch(() => null);
+        return body?.error ?? `BazzyBox couldn’t load this file (error ${r.status}).`;
+      })
+      .catch(() => 'Couldn’t reach BazzyBox. Check your connection.')
+      .then((msg) => setPlayError(msg));
+  };
   const playIndex = playingPath ? items.indexOf(playingPath) : -1;
   const playAt = (i: number) => {
     const next = items[i];
     setPaused(false);
+    setPlayError(null);
     setPlayingPath(next ?? null);
   };
   // Previews: like the share page, play previewSec seconds of each track (from 30 s in when it's long enough).
@@ -418,6 +432,7 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
                 onPlay={() => setPaused(false)}
                 onPause={() => setPaused(true)}
                 onEnded={nextTrack}
+                onError={() => explainError(playingPath)}
                 {...clipProps}
               />
             ) : (
@@ -431,12 +446,18 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
                 onPlay={() => setPaused(false)}
                 onPause={() => setPaused(true)}
                 onEnded={nextTrack}
+                onError={() => explainError(playingPath)}
                 {...clipProps}
               />
             )}
             <p className="px-3 py-1.5 text-xs text-white/80 bg-black truncate">
               {playIndex + 1}/{items.length} · {titleOf(playingPath)}
             </p>
+            {playError && (
+              <p role="alert" className="px-3 py-2 text-sm text-[#ffb3be] bg-[#2a0a12] border-t border-[#ff3d5a]/40">
+                {playError}
+              </p>
+            )}
           </div>
         )}
         {items.length === 0 ? (
