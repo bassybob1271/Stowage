@@ -29,7 +29,11 @@ export type JobState = 'scanning' | 'running' | 'paused' | 'done' | 'failed' | '
 
 export class Importer {
   private busy = false;
+  /** Items being copied right now. A new file starts as soon as any one finishes, so one big file never holds up the rest. */
+  private readonly copying = new Set<string>();
   private readonly clients = new Map<string, DropboxClient>();
+  /** Bytes copied so far of files still in flight (item id → job, bytes), for live progress and time left. */
+  private readonly inflight = new Map<string, { job: string; bytes: number }>();
 
   constructor(private readonly cfg: Config, private readonly db: Db, private readonly box: BoxService, private readonly now = () => Date.now()) {}
 
@@ -127,10 +131,18 @@ export class Importer {
       doneFiles: r.doneFiles,
       doneBytes: r.doneBytes,
       failedFiles: r.failedFiles,
+      copyingBytes: this.copyingBytes(r.id),
       error: r.error,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
     };
+  }
+
+  /** Bytes of files being copied right now that aren't counted in doneBytes yet. */
+  private copyingBytes(jobId: string) {
+    let n = 0;
+    for (const f of this.inflight.values()) if (f.job === jobId) n += f.bytes;
+    return n;
   }
 
   async setState(accountId: string, jobId: string, action: 'pause' | 'resume' | 'cancel') {
@@ -155,7 +167,12 @@ export class Importer {
 
   // ---------- the worker ----------
 
-  /** One round of work: scan one job, or copy up to IMPORT_CONCURRENCY files. Safe to call often. */
+  /** Resolves once no copy is in flight (for tests and a clean shutdown). */
+  async idle() {
+    while (this.copying.size) await new Promise((r) => setTimeout(r, 5));
+  }
+
+  /** One round of work: scan one job, or top up the copies to IMPORT_CONCURRENCY files at once. Safe to call often. */
   async tick() {
     if (this.busy) return;
     this.busy = true;
@@ -170,13 +187,33 @@ export class Importer {
       const running = await this.db.orm.select({ id: j.id, accountId: j.accountId }).from(j).where(eq(j.state, 'running'));
       if (!running.length) return;
       const owner = new Map(running.map((r) => [r.id, r.accountId]));
-      const batch = await this.db.orm
-        .select()
-        .from(it)
-        .where(and(inArray(it.jobId, [...owner.keys()]), eq(it.state, 'pending'), lt(it.tries, MAX_TRIES)))
-        .limit(this.cfg.IMPORT_CONCURRENCY);
-      await Promise.all(batch.map((item) => this.copy(owner.get(item.jobId)!, item)));
-      for (const id of owner.keys()) await this.finishIfDone(id);
+      const free = this.cfg.IMPORT_CONCURRENCY - this.copying.size;
+      if (free <= 0) return;
+      const batch = (
+        await this.db.orm
+          .select()
+          .from(it)
+          .where(and(inArray(it.jobId, [...owner.keys()]), eq(it.state, 'pending'), lt(it.tries, MAX_TRIES)))
+          .limit(free + this.copying.size)
+      )
+        .filter((item) => !this.copying.has(item.id))
+        .slice(0, free);
+      if (!batch.length) {
+        // Nothing left to start: close out jobs whose last copies have finished.
+        if (!this.copying.size) for (const id of owner.keys()) await this.finishIfDone(id);
+        return;
+      }
+      for (const item of batch) {
+        this.copying.add(item.id);
+        // Not awaited: each copy runs on its own and frees its slot when done.
+        void this.copy(owner.get(item.jobId)!, item)
+          .catch((e) => log.warn('box.import_copy_error', { job: item.jobId, error: (e as Error).message }))
+          .finally(async () => {
+            this.copying.delete(item.id);
+            await this.finishIfDone(item.jobId).catch(() => {});
+            void this.tick();
+          });
+      }
     } finally {
       this.busy = false;
     }
@@ -251,7 +288,16 @@ export class Importer {
         await this.db.orm.update(it).set({ state: 'skipped' }).where(eq(it.id, item.id));
       } else {
         await this.box.checkUpload(accountId, item.size); // storage filled up meanwhile → stops the job
-        const body = await (await this.client(accountId)).download(item.src);
+        const live = { job: item.jobId, bytes: 0 };
+        this.inflight.set(item.id, live);
+        const body = (await (await this.client(accountId)).download(item.src)).pipeThrough(
+          new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, ctl) {
+              live.bytes += chunk.byteLength;
+              ctl.enqueue(chunk);
+            },
+          }),
+        );
         await adapter.write(item.dest, body, { size: item.size, mime: mimeFor(basename(item.dest)) });
         await this.db.orm.update(it).set({ state: 'done' }).where(eq(it.id, item.id));
       }
@@ -259,8 +305,10 @@ export class Importer {
         .update(j)
         .set({ doneFiles: sql`${j.doneFiles} + 1`, doneBytes: sql`${j.doneBytes} + ${item.size}`, updatedAt: this.iso() })
         .where(eq(j.id, item.jobId));
+      this.inflight.delete(item.id);
       this.box.scheduleUsage(accountId);
     } catch (e) {
+      this.inflight.delete(item.id);
       if (e instanceof BoxError && (e.status === 402 || e.status === 507)) {
         await this.fail(item.jobId, e);
         return;

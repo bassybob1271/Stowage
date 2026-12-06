@@ -191,7 +191,7 @@ export function boxRoutes(ctx: AppContext, box: BoxService) {
       try {
         const entries = await (await importer.client(me(c))).listFolder(c.req.query('path') ?? '');
         entries.sort((a, b) => (a.tag === b.tag ? a.name.localeCompare(b.name) : a.tag === 'folder' ? -1 : 1));
-        return c.json({ entries: entries.map((e) => ({ name: e.name, path: e.path, folder: e.tag === 'folder', size: e.size })) });
+        return c.json({ entries: entries.map((e) => ({ name: e.name, path: e.path, folder: e.tag === 'folder', size: e.size, modified: e.modified ?? null })) });
       } catch (e) {
         if (e instanceof DropboxError && (e.status === 400 || e.status === 401)) throw new BoxError(409, 'Reconnect your Dropbox.', 'not_connected');
         throw e;

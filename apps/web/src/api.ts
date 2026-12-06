@@ -78,6 +78,8 @@ export interface DropboxEntry {
   path: string;
   folder: boolean;
   size: number;
+  /** When the file was last changed (files only). */
+  modified: string | null;
 }
 
 export type ImportState = 'scanning' | 'running' | 'paused' | 'done' | 'failed' | 'canceled';
@@ -93,6 +95,8 @@ export interface ImportJob {
   doneFiles: number;
   doneBytes: number;
   failedFiles: number;
+  /** Bytes of files mid-copy, not yet in doneBytes. */
+  copyingBytes: number;
   error: string | null;
   createdAt: string;
   updatedAt: string;
