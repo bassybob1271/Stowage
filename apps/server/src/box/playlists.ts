@@ -501,19 +501,23 @@ export const playerJs = String.raw`
   [audio, video].forEach((el) => {
     el.addEventListener('ended', () => play(pos + 1));
     {
+      // The listener's own volume: the preview fade scales it instead of resetting it to full.
+      let userVol = 1, setByUs = -1;
+      const setVol = (v) => { setByUs = v; el.volume = v; };
+      el.addEventListener('volumechange', () => { if (Math.abs(el.volume - setByUs) > 0.001) userVol = el.volume; });
       el.addEventListener('loadedmetadata', () => {
         if (!PREVIEW) { clipStart = 0; return; }
         const d = el.duration;
         clipStart = isFinite(d) && d > PREVIEW + 45 ? 30 : 0;
         if (clipStart) el.currentTime = clipStart;
-        el.volume = 1;
+        setVol(userVol);
       });
       el.addEventListener('timeupdate', () => {
         if (!PREVIEW || el !== media() || el.paused) return;
         const t = el.currentTime, end = clipStart + PREVIEW;
         if (t < clipStart - 1 || t > end + 1) { el.currentTime = clipStart; return; } // stay inside the preview
-        el.volume = Math.max(0, Math.min(1, end - t)); // fade out over the last second
-        if (t >= end) { el.pause(); el.volume = 1; play(pos + 1); }
+        setVol(userVol * Math.max(0, Math.min(1, end - t))); // fade out over the last second
+        if (t >= end) { el.pause(); setVol(userVol); play(pos + 1); }
       });
     }
     el.addEventListener('play', icon);
