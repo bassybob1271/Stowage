@@ -57,6 +57,43 @@ export function fsRoutes(ctx: AppContext) {
     return c.json(res);
   });
 
+  /**
+   * Every file and folder under ?path=, one JSON FileStat per line (NDJSON), streamed as the
+   * walk goes, ending with {"done":true}. The Mac app diffs this against its own copy to find remote changes.
+   */
+  app.get('/:mount/tree', async (c) => {
+    const a = mountOf(c);
+    const path = q(c);
+    const it = a.walk(path);
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async pull(ctrl) {
+        try {
+          const lines: string[] = [];
+          for (let i = 0; i < 200; i++) {
+            const r = await it.next();
+            if (r.done) {
+              // Completion marker: a stream cut short must never read as "those files were deleted".
+              lines.push(JSON.stringify({ done: true }) + '\n');
+              ctrl.enqueue(enc.encode(lines.join('')));
+              ctrl.close();
+              return;
+            }
+            lines.push(JSON.stringify(r.value) + '\n');
+          }
+          ctrl.enqueue(enc.encode(lines.join('')));
+        } catch (e) {
+          log.warn('tree.failed', { mount: a.id, error: (e as Error).message });
+          ctrl.error(e);
+        }
+      },
+      async cancel() {
+        await it.return?.(undefined);
+      },
+    });
+    return new Response(body, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  });
+
   app.get('/:mount/stat', async (c) => {
     const st = await mountOf(c).stat(q(c));
     if (!st) throw new NotFoundError(q(c));

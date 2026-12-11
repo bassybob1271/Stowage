@@ -1,0 +1,72 @@
+# BazzyBox for Mac. Generate the Xcode project with:  ./build.sh   (or: xcodegen generate)
+name: BazzyBox
+options:
+  bundleIdPrefix: tv.bazzy
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: ${BAZZY_TEAM_ID}
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    ENABLE_HARDENED_RUNTIME: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  BazzyBox:
+    type: application
+    platform: macOS
+    sources: [App, Shared]
+    dependencies:
+      - target: BazzyBoxFileProvider
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tv.bazzy.box
+        PRODUCT_NAME: BazzyBox
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: BazzyBox
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHumanReadableCopyright: © 2026 BazzyTV LLC
+        BazzyAppGroup: ${BAZZY_TEAM_ID}.tv.bazzy.box
+    entitlements:
+      path: App/BazzyBox.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-only: true
+        com.apple.security.application-groups: [${BAZZY_TEAM_ID}.tv.bazzy.box]
+  BazzyBoxFileProvider:
+    type: app-extension
+    platform: macOS
+    sources: [FileProvider, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tv.bazzy.box.FileProvider
+        PRODUCT_NAME: BazzyBoxFileProvider
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: FileProvider/Info.plist
+      properties:
+        CFBundleDisplayName: BazzyBox
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        BazzyAppGroup: ${BAZZY_TEAM_ID}.tv.bazzy.box
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.fileprovider-nonui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
+          NSExtensionFileProviderSupportsEnumeration: true
+    entitlements:
+      path: FileProvider/BazzyBoxFileProvider.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: [${BAZZY_TEAM_ID}.tv.bazzy.box]
