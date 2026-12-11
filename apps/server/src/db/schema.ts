@@ -87,6 +87,16 @@ export const sqliteLedger = s.sqliteTable('ledger', {
 });
 
 /** Outside sign-ins linked to a BazzyBox account (Bazzy TV today). id = `${provider}:${subject}`. */
+/** Linked desktop apps (BazzyBox for Mac). Each holds a bearer token naming its row; revoking the row kills the token. */
+export const sqliteDevices = s.sqliteTable('devices', {
+  id: s.text('id').primaryKey(),
+  sub: s.text('sub').notNull(),
+  name: s.text('name').notNull(),
+  createdAt: s.text('created_at').notNull(),
+  lastSeenAt: s.text('last_seen_at'),
+  revokedAt: s.text('revoked_at'),
+});
+
 export const sqliteAccountLinks = s.sqliteTable('account_links', {
   id: s.text('id').primaryKey(),
   provider: s.text('provider').notNull(),
@@ -268,6 +278,15 @@ export const pgLedger = p.pgTable('ledger', {
   createdAt: p.text('created_at').notNull(),
 });
 
+export const pgDevices = p.pgTable('devices', {
+  id: p.text('id').primaryKey(),
+  sub: p.text('sub').notNull(),
+  name: p.text('name').notNull(),
+  createdAt: p.text('created_at').notNull(),
+  lastSeenAt: p.text('last_seen_at'),
+  revokedAt: p.text('revoked_at'),
+});
+
 export const pgAccountLinks = p.pgTable('account_links', {
   id: p.text('id').primaryKey(),
   provider: p.text('provider').notNull(),
@@ -368,6 +387,9 @@ export function ddl(dialect: 'sqlite' | 'pg'): string[] {
   const big = dialect === 'pg' ? 'BIGINT' : 'INTEGER';
   const bool = dialect === 'pg' ? 'BOOLEAN' : 'INTEGER';
   return [
+    `CREATE TABLE IF NOT EXISTS devices (
+      id TEXT PRIMARY KEY, sub TEXT NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL,
+      last_seen_at TEXT, revoked_at TEXT)`,
     `CREATE TABLE IF NOT EXISTS files (
       mount_id TEXT NOT NULL, path TEXT NOT NULL, parent TEXT NOT NULL, name TEXT NOT NULL,
       size ${big} NOT NULL, mime TEXT NOT NULL, is_dir ${bool} NOT NULL, etag TEXT, cid TEXT,

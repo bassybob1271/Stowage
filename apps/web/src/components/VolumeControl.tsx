@@ -2,6 +2,17 @@ import { Volume1, Volume2, VolumeX } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { player, playerStore } from '../player';
 
+/** iPhone and iPad Safari ignore a page's volume: only the device's buttons change it. */
+export const volumeLocked = (() => {
+  try {
+    const a = new Audio();
+    a.volume = 0.5;
+    return a.volume !== 0.5;
+  } catch {
+    return false;
+  }
+})();
+
 /** Mute button + volume slider for the shared audio player (song page and mini-player). */
 export function VolumeControl({ className = '', width = 'w-24', dark = false }: { className?: string; width?: string; dark?: boolean }) {
   const volume = useStore(playerStore, (s) => s.volume);
@@ -21,6 +32,9 @@ export function VolumeControl({ className = '', width = 'w-24', dark = false }: 
       >
         <Icon size={18} />
       </button>
+      {volumeLocked ? (
+        <span className="text-xs text-muted whitespace-nowrap">Use your volume buttons</span>
+      ) : (
       <input
         type="range"
         min={0}
@@ -34,6 +48,7 @@ export function VolumeControl({ className = '', width = 'w-24', dark = false }: 
         aria-valuetext={`${Math.round(shown * 100)}%`}
         title={`Volume ${Math.round(shown * 100)}%`}
       />
+      )}
     </div>
   );
 }

@@ -176,6 +176,13 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
   // Previews: like the share page, play previewSec seconds of each track (from 30 s in when it's long enough).
   const previewSec = q.data?.previewSec ?? 0;
   const clipStart = useRef(0);
+  // The listener's own volume (native player slider). Fades scale it instead of overriding it.
+  const userVolume = useRef(1);
+  const setByUs = useRef(-1);
+  const setVol = (el: HTMLMediaElement, v: number) => {
+    setByUs.current = v;
+    el.volume = v;
+  };
   const nextTrack = () => (playIndex + 1 < items.length ? playAt(playIndex + 1) : setPlayingPath(null));
   const clipProps = previewSec
     ? {
@@ -183,15 +190,19 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
           const el = e.currentTarget, d = el.duration;
           clipStart.current = isFinite(d) && d > previewSec + 45 ? 30 : 0;
           if (clipStart.current) el.currentTime = clipStart.current;
-          el.volume = 1;
+          setVol(el, userVolume.current);
+        },
+        onVolumeChange: (e: SyntheticEvent<HTMLMediaElement>) => {
+          const v = e.currentTarget.volume;
+          if (Math.abs(v - setByUs.current) > 0.001) userVolume.current = v;
         },
         onTimeUpdate: (e: SyntheticEvent<HTMLMediaElement>) => {
           const el = e.currentTarget;
           if (el.paused) return;
           const t = el.currentTime, start = clipStart.current, end = start + previewSec;
           if (t < start - 1 || t > end + 1) { el.currentTime = start; return; }
-          el.volume = Math.max(0, Math.min(1, end - t));
-          if (t >= end) { el.pause(); el.volume = 1; nextTrack(); }
+          setVol(el, userVolume.current * Math.max(0, Math.min(1, end - t)));
+          if (t >= end) { el.pause(); setVol(el, userVolume.current); nextTrack(); }
         },
       }
     : {};
