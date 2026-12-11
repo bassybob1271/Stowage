@@ -14,6 +14,10 @@
  * Sign out, or from another device) stops it at once.
  */
 import { randomBytes } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
 import { Hono, type Context } from 'hono';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { AppContext } from './app.js';
@@ -200,6 +204,114 @@ export function desktopApiRoutes(ctx: AppContext) {
     await ctx.db.orm.update(t()).set({ revokedAt: new Date().toISOString() }).where(eq(t().id, id));
     seen.delete(id);
     return c.json({ ok: true });
+  });
+
+  return app;
+}
+
+// ---------- downloads: the Mac installer ----------
+
+/**
+ * BazzyBox for Mac on the website.
+ *
+ *   GET /mac                  Download page (button, requirements, how it works).
+ *   GET /download/mac         The notarized BazzyBox.dmg, if apps/mac/release.sh has published one.
+ *   GET /download/mac.json    {version, bytes, sha256, publishedAt} of that build.
+ *
+ * release.sh copies the DMG and its JSON into DATA_DIR/downloads; nothing else is needed on the server.
+ */
+interface MacRelease {
+  version: string;
+  bytes: number;
+  sha256: string;
+  publishedAt: string;
+}
+
+const MAC_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+export function downloadRoutes(ctx: AppContext) {
+  const app = new Hono();
+  const dir = () => resolve(ctx.cfg.DATA_DIR, 'downloads');
+  const dmg = () => join(dir(), 'BazzyBox.dmg');
+
+  const release = async (): Promise<MacRelease | null> => {
+    try {
+      const st = await stat(dmg());
+      const meta = JSON.parse(await readFile(join(dir(), 'BazzyBox.json'), 'utf8').catch(() => '{}')) as Partial<MacRelease>;
+      return {
+        version: typeof meta.version === 'string' ? meta.version : '',
+        bytes: st.size,
+        sha256: typeof meta.sha256 === 'string' ? meta.sha256 : '',
+        publishedAt: typeof meta.publishedAt === 'string' ? meta.publishedAt : st.mtime.toISOString(),
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  app.get('/download/mac.json', async (c) => {
+    const r = await release();
+    c.header('Cache-Control', 'no-cache');
+    return r ? c.json(r) : c.json({ error: 'not published yet' }, 404);
+  });
+
+  app.on(['GET', 'HEAD'], '/download/mac', async (c) => {
+    const r = await release();
+    if (!r) return c.redirect('/mac', 302);
+    log.info('download.mac', { version: r.version });
+    const headers = {
+      'Content-Type': 'application/x-apple-diskimage',
+      'Content-Length': String(r.bytes),
+      'Content-Disposition': `attachment; filename="BazzyBox${r.version ? `-${r.version.replace(/[^0-9A-Za-z.]/g, '')}` : ''}.dmg"`,
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+    };
+    if (c.req.method === 'HEAD') return new Response(null, { headers });
+    return new Response(Readable.toWeb(createReadStream(dmg())) as ReadableStream<Uint8Array>, { headers });
+  });
+
+  app.get('/mac', async (c) => {
+    const r = await release();
+    c.header('Cache-Control', 'no-cache');
+    c.header('Content-Security-Policy', MAC_PAGE_CSP);
+    const mb = r ? `${(r.bytes / 1e6).toFixed(1)} MB` : '';
+    const button = r
+      ? `<a class="btn" href="/download/mac">Download for Mac</a><p class="meta">${r.version ? `Version ${esc(r.version)} · ` : ''}${mb} · macOS 14 Sonoma or later · Apple silicon and Intel</p>`
+      : `<span class="btn off">Coming soon</span><p class="meta">The Mac app is in testing. Your files are always at <a href="/">box.bazzy.io</a>.</p>`;
+    return c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BazzyBox for Mac</title><meta name="description" content="Your BazzyBox as a folder in Finder. Online-only files take no space; keep what you need offline.">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b0b0d;color:#eee;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+a{color:#d4a72c}.wrap{max-width:920px;margin:0 auto;padding:0 24px}nav{display:flex;align-items:center;gap:12px;padding:18px 0}
+nav img{width:34px;height:34px;border-radius:8px}nav .brand{font-weight:800;color:#d4a72c;text-decoration:none;letter-spacing:.03em}nav .sp{flex:1}nav a.lnk{color:#ccc;text-decoration:none;font-size:14px}
+header{padding:56px 0 40px;text-align:center}h1{font-size:clamp(32px,6vw,52px);line-height:1.1;margin:0 0 14px}.lede{color:#aaa;font-size:19px;max-width:620px;margin:0 auto 28px}
+.btn{display:inline-block;padding:15px 30px;border-radius:12px;background:#d4a72c;color:#111;font-weight:700;font-size:17px;text-decoration:none}.btn.off{background:#2a2a30;color:#aaa}
+.meta{color:#888;font-size:14px;margin:14px 0 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;padding:24px 0 48px}
+.card{background:#141418;border:1px solid #26262c;border-radius:16px;padding:22px}.card h3{margin:0 0 8px;font-size:17px}.card p{margin:0;color:#aaa;font-size:15px}
+h2{font-size:24px;margin:8px 0 16px}ol{color:#bbb;padding-left:22px}ol li{margin:8px 0}footer{border-top:1px solid #222;color:#777;font-size:14px;padding:24px 0 40px;margin-top:32px}
+</style></head><body>
+<div class="wrap">
+<nav><a href="/"><img src="/brand/bazzy-logo.webp" alt="Bazzy"></a><a class="brand" href="/">BazzyBox</a><span class="sp"></span><a class="lnk" href="/">Website</a><a class="lnk" href="/login">Sign in</a></nav>
+<header>
+  <h1>BazzyBox for Mac</h1>
+  <p class="lede">Your whole BazzyBox as a folder in Finder, right next to iCloud Drive. Files stay in the cloud until you open them, so a 16 TB library takes no room on your Mac.</p>
+  ${button}
+</header>
+<div class="grid">
+  <div class="card"><h3>Online-only by default</h3><p>Every file shows in Finder with a cloud badge and downloads when you open it. Or keep everything on the Mac for working offline.</p></div>
+  <div class="card"><h3>Keep the folders you're working on</h3><p>Pin a session or the project in the edit and it stays downloaded. Right-click any file for Download Now or Remove Download.</p></div>
+  <div class="card"><h3>Free up space, keep the file</h3><p>Remove Download clears it off your disk. It stays in BazzyBox and your bill doesn't change.</p></div>
+  <div class="card"><h3>Delete and your bill drops</h3><p>Choose what Finder's Delete does: move to BazzyBox Trash so it can be restored, or delete for good so your storage drops the next day.</p></div>
+</div>
+<h2>Install</h2>
+<ol>
+  <li>Download and open <b>BazzyBox.dmg</b>, then drag BazzyBox into Applications.</li>
+  <li>Open BazzyBox. A box appears in the menu bar. Click it, then <b>Sign In</b>.</li>
+  <li>Sign in with your BazzyBox account and click <b>Connect this Mac</b>.</li>
+  <li>If Finder shows “BazzyBox is not enabled”, click <b>Enable</b>. BazzyBox then appears in the sidebar under Locations.</li>
+</ol>
+<footer>BazzyBox from Bazzy TV · <a href="/">box.bazzy.io</a></footer>
+</div></body></html>`);
   });
 
   return app;

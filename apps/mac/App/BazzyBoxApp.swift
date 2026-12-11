@@ -1,8 +1,18 @@
 import SwiftUI
 
+/// Receives bazzybox:// links that macOS hands to the app (sign-in finishing in the default browser).
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme == "bazzybox" {
+            Task { @MainActor in AppModel.shared.handleCallback(url) }
+        }
+    }
+}
+
 @main
 struct BazzyBoxApp: App {
-    @StateObject private var model = AppModel()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var model = AppModel.shared
 
     var body: some Scene {
         MenuBarExtra {

@@ -25,7 +25,7 @@ import { bazzyEnabled, bazzyRoutes, setMemberMarker, SSO_TRIED } from './box/baz
 import { getCookie, setCookie } from 'hono/cookie';
 import { Importer } from './box/importer.js';
 import { playlistRoutes, publicPlaylistRoutes } from './box/playlists.js';
-import { desktopApiRoutes, desktopRoutes, subjectFromBearer } from './desktop.js';
+import { desktopApiRoutes, desktopRoutes, downloadRoutes, subjectFromBearer } from './desktop.js';
 
 export interface AppContext {
   cfg: Config;
@@ -198,6 +198,7 @@ export function createApp(ctx: AppContext) {
 
   // BazzyBox for Mac: linking page (browser sheet → bazzybox://auth).
   app.route('/', desktopRoutes(ctx, { bazzySignIn: Boolean(ctx.box) && bazzyEnabled(cfg) }));
+  app.route('/', downloadRoutes(ctx));
 
   // ---------- authenticated ----------
   app.use('/api/*', async (c, next) => {

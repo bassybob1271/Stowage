@@ -37,6 +37,9 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: © 2026 BazzyTV LLC
         BazzyAppGroup: "${BAZZY_TEAM_ID}.tv.bazzy.box"
+        CFBundleURLTypes:
+          - CFBundleURLName: tv.bazzy.box.auth
+            CFBundleURLSchemes: [bazzybox]
     entitlements:
       path: App/BazzyBox.entitlements
       properties:

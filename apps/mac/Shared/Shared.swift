@@ -93,12 +93,21 @@ enum TokenStore {
          kSecUseDataProtectionKeychain as String: true]
     }
 
+    /// Fallback when the shared keychain isn't available to this build (a development-signed app with no
+    /// provisioning profile gets errSecMissingEntitlement): a 0600 file inside the app group container,
+    /// which only this team's sandboxed app and extension can open.
+    private static var file: URL { Bazzy.container.appendingPathComponent("device-token") }
+
     static func save(_ token: String) {
         SecItemDelete(base as CFDictionary)
         var q = base
         q[kSecValueData as String] = Data(token.utf8)
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(q as CFDictionary, nil)
+        if SecItemAdd(q as CFDictionary, nil) == errSecSuccess {
+            try? FileManager.default.removeItem(at: file)
+            return
+        }
+        FileManager.default.createFile(atPath: file.path, contents: Data(token.utf8), attributes: [.posixPermissions: 0o600])
     }
 
     static func load() -> String? {
@@ -106,11 +115,18 @@ enum TokenStore {
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data, let s = String(data: data, encoding: .utf8), !s.isEmpty {
+            return s
+        }
+        guard let data = try? Data(contentsOf: file), let s = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty
+        else { return nil }
+        return s
     }
 
-    static func clear() { SecItemDelete(base as CFDictionary) }
+    static func clear() {
+        SecItemDelete(base as CFDictionary)
+        try? FileManager.default.removeItem(at: file)
+    }
 }
 
 // MARK: - Paths

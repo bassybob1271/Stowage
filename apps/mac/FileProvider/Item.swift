@@ -25,7 +25,8 @@ final class Item: NSObject, NSFileProviderItem {
     }
 
     var documentSize: NSNumber? { isDir ? nil : NSNumber(value: stored?.size ?? 0) }
-    var contentModificationDate: Date? { stored.map { Date(timeIntervalSince1970: $0.modified) } }
+    /// Object-store folders have no real date (the server sends 0); show none rather than Dec 31, 1969.
+    var contentModificationDate: Date? { stored.flatMap { $0.modified > 86_400 ? Date(timeIntervalSince1970: $0.modified) : nil } }
     var creationDate: Date? { contentModificationDate }
 
     var itemVersion: NSFileProviderItemVersion {
