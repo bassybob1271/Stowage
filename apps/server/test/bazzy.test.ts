@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -59,6 +60,7 @@ bazzyHttp.fetch = async (url: string, init?: RequestInit) => {
     if (walletDown) throw new TypeError('fetch failed');
     if (new Headers(init?.headers).get('authorization') !== `Basic ${Buffer.from('bazzybox:box-secret').toString('base64')}`) return Response.json({}, { status: 401 });
     const sub = decodeURIComponent(w[1]!);
+    if (sub.startsWith('gone-')) return Response.json({ detail: 'no such member' }, { status: 404 });
     if (!w[2]) return Response.json({ credits: tvWallet.get(sub) ?? 0 });
     const e = JSON.parse(init!.body as string) as { credits: number; ref: string; note: string };
     if (tvRefs.has(e.ref)) return Response.json({ applied: false, accepted: true, credits: tvWallet.get(sub) ?? 0 });
@@ -235,6 +237,26 @@ describe('one Bazzy wallet', () => {
     expect(tvWallet.get('bz-w1')).toBe(1500 - 1499);
     expect(after.wallet.credits).toBe(1500 - 1499);
     expect(tvStatement.at(-1)).toMatchObject({ sub: 'bz-w1', credits: -1499 });
+  });
+
+  it('drops a link Bazzy TV no longer knows instead of reporting the wallet unreachable', async () => {
+    tvWallet.set('bz-moved', 40);
+    nextUser = { sub: 'bz-moved', email: 'moved@example.com', email_verified: true };
+    const cookie = sessionOf(await signIn());
+    const id = (await me(cookie)).account.id;
+    const l = ctx.db.t.accountLinks;
+    // A leftover link from an older Bazzy TV database, next to the live one.
+    await ctx.db.orm.insert(l).values({ id: 'stale-1', provider: 'bazzy', subject: 'gone-old', accountId: id, createdAt: new Date().toISOString() });
+    const r = await app.request('/api/box/me', { headers: { cookie } });
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as { wallet: { credits: number } }).wallet.credits).toBe(40);
+    // Only dead links: the account falls back to its own Box wallet, no 503.
+    await ctx.db.orm.delete(l).where(eq(l.accountId, id));
+    await ctx.db.orm.insert(l).values({ id: 'stale-2', provider: 'bazzy', subject: 'gone-older', accountId: id, createdAt: new Date().toISOString() });
+    const r2 = await app.request('/api/box/me', { headers: { cookie } });
+    expect(r2.status).toBe(200);
+    const left = await ctx.db.orm.select().from(l).where(eq(l.accountId, id));
+    expect(left.filter((x) => x.subject.startsWith('gone-'))).toHaveLength(0);
   });
 
   it('moves an old Box-only balance into the Bazzy wallet on first Bazzy TV sign-in', async () => {

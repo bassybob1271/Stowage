@@ -18,6 +18,15 @@ export interface SharedWallet {
 }
 
 export class WalletUnavailable extends Error {}
+/** Bazzy TV answered that the linked member doesn't exist (a reset or moved Bazzy TV database). */
+export class MemberGone extends Error {}
+
+/** 404 {"detail":"no such member"} is a dead link, not an outage. Any other 404 still counts as unavailable. */
+async function memberGone(r: Response): Promise<boolean> {
+  if (r.status !== 404) return false;
+  const body = (await r.clone().json().catch(() => ({}))) as { detail?: unknown };
+  return typeof body.detail === 'string' && /no such member/i.test(body.detail);
+}
 
 export function sharedWallet(cfg: Config): SharedWallet | null {
   if (!(cfg.BAZZYBOX && cfg.BAZZY_AUTH_URL && cfg.BAZZY_CLIENT_SECRET)) return null;
@@ -35,11 +44,13 @@ export function sharedWallet(cfg: Config): SharedWallet | null {
   return {
     async balance(sub) {
       const r = await call(encodeURIComponent(sub));
+      if (await memberGone(r)) throw new MemberGone(sub);
       if (!r.ok) throw new WalletUnavailable(`Bazzy TV wallet answered ${r.status}`);
       return ((await r.json()) as { credits: number }).credits;
     },
     async entry(sub, credits, ref, note) {
       const r = await call(`${encodeURIComponent(sub)}/entries`, { method: 'POST', body: JSON.stringify({ credits, ref, note: note.slice(0, 300) }) });
+      if (await memberGone(r)) throw new MemberGone(sub);
       if (r.status === 402) {
         const body = (await r.json().catch(() => ({}))) as { detail?: { credits?: number } };
         return { ok: false, reason: 'insufficient', credits: body.detail?.credits ?? 0 };

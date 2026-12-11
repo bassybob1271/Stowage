@@ -9,7 +9,7 @@ import type { Config } from '../config.js';
 import type { Db } from '../db/index.js';
 import type { Mount, MountRegistry } from '../mounts.js';
 import { log } from '../log.js';
-import { sharedWallet, WalletUnavailable, type SharedWallet } from './wallet.js';
+import { MemberGone, sharedWallet, WalletUnavailable, type SharedWallet } from './wallet.js';
 import {
   DAY_MS,
   PERIOD_DAYS,
@@ -270,14 +270,32 @@ export class BoxService {
 
   /** Spendable millicredits: the shared wallet plus anything not yet pushed to it. */
   async walletMcOf(a: Account): Promise<number> {
-    const sub = await this.bazzySub(a.id);
-    if (!sub) return a.walletMc;
-    try {
-      return (await this.shared!.balance(sub)) * 1000 + a.walletMc;
-    } catch (e) {
-      if (e instanceof WalletUnavailable) throw new BoxError(503, 'Your Bazzy wallet is unreachable right now. Try again in a minute.', 'wallet_down');
-      throw e;
+    // A member can carry more than one link (one per Bazzy TV database it was ever linked from); drop dead ones as found.
+    for (let tries = 0; tries < 5; tries++) {
+      const sub = await this.bazzySub(a.id);
+      if (!sub) return a.walletMc;
+      try {
+        return (await this.shared!.balance(sub)) * 1000 + a.walletMc;
+      } catch (e) {
+        if (e instanceof MemberGone) {
+          await this.dropBazzyLink(a.id, sub);
+          continue;
+        }
+        if (e instanceof WalletUnavailable) throw new BoxError(503, 'Your Bazzy wallet is unreachable right now. Try again in a minute.', 'wallet_down');
+        throw e;
+      }
     }
+    return a.walletMc;
+  }
+
+  /**
+   * Bazzy TV no longer knows this member (its database was reset or moved). Forget the link so the account
+   * falls back to its own Box wallet; the next "Sign in with Bazzy TV" links it again. Unpushed remainders stay local.
+   */
+  private async dropBazzyLink(id: string, sub: string) {
+    const l = this.db.t.accountLinks;
+    await this.db.orm.delete(l).where(and(eq(l.accountId, id), eq(l.provider, 'bazzy'), eq(l.subject, sub)));
+    log.warn('box.bazzy_link_dropped', { account: id, reason: 'no such member on Bazzy TV' });
   }
 
   /** Push whole credits from the local remainder to the shared wallet. One run per account at a time. */
@@ -292,6 +310,15 @@ export class BoxService {
   private async settleNow(id: string, note: string) {
     const sub = await this.bazzySub(id);
     if (!sub) return;
+    try {
+      await this.settleTo(id, sub, note);
+    } catch (e) {
+      if (!(e instanceof MemberGone)) throw e;
+      await this.dropBazzyLink(id, sub);
+    }
+  }
+
+  private async settleTo(id: string, sub: string, note: string) {
     const st = this.db.t.settlements;
     // Finish anything a crash or timeout left open first, under its original ref.
     for (const p of await this.db.orm.select().from(st).where(and(eq(st.accountId, id), eq(st.state, 'pending')))) await this.push(sub, p);
