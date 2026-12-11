@@ -97,3 +97,32 @@ describe('tree', () => {
     expect(lines.map((l) => l.path).filter(Boolean).sort()).toEqual(['Songs', 'Songs/Mixes', 'Songs/Mixes/b.wav', 'Songs/a.wav', 'notes.txt']);
   });
 });
+
+describe('Mac download', () => {
+  it('shows "coming soon" and redirects the download until a build is published', async () => {
+    const page = await (await app.request('/mac')).text();
+    expect(page).toContain('Coming soon');
+    const r = await app.request('/download/mac');
+    expect(r.status).toBe(302);
+    expect(r.headers.get('location')).toBe('/mac');
+    expect((await app.request('/download/mac.json')).status).toBe(404);
+  });
+
+  it('serves the published DMG with its version', async () => {
+    const { mkdirSync } = await import('node:fs');
+    const d = join(cfg.DATA_DIR, 'downloads');
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, 'BazzyBox.dmg'), Buffer.alloc(2048, 7));
+    writeFileSync(join(d, 'BazzyBox.json'), JSON.stringify({ version: '0.1.0', sha256: 'ab'.repeat(32), publishedAt: '2026-12-11T18:00:00.000Z' }));
+    const page = await (await app.request('/mac')).text();
+    expect(page).toContain('href="/download/mac"');
+    expect(page).toContain('Version 0.1.0');
+    const r = await app.request('/download/mac');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toBe('application/x-apple-diskimage');
+    expect(r.headers.get('content-disposition')).toContain('BazzyBox-0.1.0.dmg');
+    expect((await r.arrayBuffer()).byteLength).toBe(2048);
+    const meta = (await (await app.request('/download/mac.json')).json()) as { version: string; bytes: number };
+    expect(meta).toMatchObject({ version: '0.1.0', bytes: 2048 });
+  });
+});
