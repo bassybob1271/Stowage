@@ -28,6 +28,9 @@ final class AppModel: NSObject, ObservableObject, ASWebAuthenticationPresentatio
 
     private var poll: Timer?
     private var auth: ASWebAuthenticationSession?
+    /// State of the sign-in this app started and is waiting on (nil when none is).
+    private var pendingState: String?
+    static let shared = AppModel()
     private var manager: NSFileProviderManager? { NSFileProviderManager(for: Bazzy.domain) }
 
     override init() {
@@ -48,20 +51,36 @@ final class AppModel: NSObject, ObservableObject, ASWebAuthenticationPresentatio
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         var c = URLComponents(url: BoxSettings.shared.serverURL.appendingPathComponent("desktop/link"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "state", value: state), URLQueryItem(name: "name", value: Host.current().localizedName ?? "Mac")]
+        pendingState = state
         let s = ASWebAuthenticationSession(url: c.url!, callbackURLScheme: "bazzybox") { [weak self] url, err in
             Task { @MainActor in
                 guard let self else { return }
-                if let err { if (err as? ASWebAuthenticationSessionError)?.code != .canceledLogin { self.error = err.localizedDescription }; return }
-                guard let url, let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-                      q.first(where: { $0.name == "state" })?.value == state, let token = q.first(where: { $0.name == "token" })?.value
-                else { self.error = "Sign-in didn't finish. Try again."; return }
-                await self.finishSignIn(token)
+                if let err {
+                    if (err as? ASWebAuthenticationSessionError)?.code != .canceledLogin, self.pendingState != nil { self.error = err.localizedDescription }
+                    return
+                }
+                if let url { self.handleCallback(url) }
             }
         }
         s.presentationContextProvider = self
         s.prefersEphemeralWebBrowserSession = false
         auth = s
         s.start()
+    }
+
+    /// bazzybox://auth?token=…&state=… — from the sign-in sheet, or from the default browser through the
+    /// app's registered URL scheme (when the sheet runs in a browser that doesn't hand the redirect back).
+    /// Only accepted while a sign-in this app started is waiting, with the same state.
+    func handleCallback(_ url: URL) {
+        guard url.scheme == "bazzybox", url.host == "auth" else { return }
+        guard let state = pendingState else { return }
+        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard q.first(where: { $0.name == "state" })?.value == state, let token = q.first(where: { $0.name == "token" })?.value, !token.isEmpty
+        else { error = "Sign-in didn't finish. Try again."; return }
+        pendingState = nil
+        auth?.cancel()
+        auth = nil
+        Task { await finishSignIn(token) }
     }
 
     private func finishSignIn(_ token: String) async {
