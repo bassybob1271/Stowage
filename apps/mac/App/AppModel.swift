@@ -160,7 +160,11 @@ final class AppModel: NSObject, ObservableObject, ASWebAuthenticationPresentatio
 
     func openFolder() {
         Task {
-            if let url = try? await manager?.getUserVisibleURL(for: .rootContainer) { NSWorkspace.shared.open(url) }
+            // The URL is security-scoped: a sandboxed app must start access before handing it to Finder.
+            guard let url = try? await manager?.getUserVisibleURL(for: .rootContainer) else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if !NSWorkspace.shared.open(url) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
     }
 
@@ -196,6 +200,8 @@ final class AppModel: NSObject, ObservableObject, ASWebAuthenticationPresentatio
     func addPinnedFolder() {
         Task {
             guard let root = try? await manager?.getUserVisibleURL(for: .rootContainer) else { return }
+            let scoped = root.startAccessingSecurityScopedResource()
+            defer { if scoped { root.stopAccessingSecurityScopedResource() } }
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
