@@ -20,7 +20,7 @@ final class Enumerator: NSObject, NSFileProviderEnumerator {
     func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
         Task {
             do {
-                let first = page == NSFileProviderPage.initialPageSortedByName || page == NSFileProviderPage.initialPageSortedByDate
+                let first = page.rawValue == NSFileProviderPage.initialPageSortedByName as Data || page.rawValue == NSFileProviderPage.initialPageSortedByDate as Data
                 let after = first ? nil : String(data: page.rawValue, encoding: .utf8)
                 let items: [StoredItem]
                 if container == .workingSet {
