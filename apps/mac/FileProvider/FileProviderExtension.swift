@@ -10,6 +10,14 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
     private let sync = RemoteSync()
     private lazy var manager = NSFileProviderManager(for: domain)
 
+    /// Where downloads and empty files are staged before macOS takes them.
+    private func stagingDir() throws -> URL {
+        if let m = manager { return try m.temporaryDirectoryURL() }
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("BazzyBox", isDirectory: true)
+        try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+
     required init(domain: NSFileProviderDomain) {
         self.domain = domain
         super.init()
@@ -62,7 +70,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
         let task = Task {
             do {
                 let tmp = try await api.download(s.path, progress: progress)
-                let dest = try manager.temporaryDirectoryURL().appendingPathComponent(UUID().uuidString)
+                let dest = try stagingDir().appendingPathComponent(UUID().uuidString)
                 try FileManager.default.moveItem(at: tmp, to: dest)
                 // The file may have changed on the server since we last listed it.
                 let fresh = (try? await api.stat(s.path)).map { store.upsert($0) } ?? s
@@ -129,7 +137,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
     }
 
     private func emptyFile() throws -> URL {
-        let u = try manager.temporaryDirectoryURL().appendingPathComponent(UUID().uuidString)
+        let u = try stagingDir().appendingPathComponent(UUID().uuidString)
         FileManager.default.createFile(atPath: u.path, contents: Data())
         return u
     }
