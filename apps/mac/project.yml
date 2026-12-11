@@ -36,14 +36,14 @@ targets:
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: © 2026 BazzyTV LLC
-        BazzyAppGroup: ${BAZZY_TEAM_ID}.tv.bazzy.box
+        BazzyAppGroup: "${BAZZY_TEAM_ID}.tv.bazzy.box"
     entitlements:
       path: App/BazzyBox.entitlements
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
         com.apple.security.files.user-selected.read-only: true
-        com.apple.security.application-groups: [${BAZZY_TEAM_ID}.tv.bazzy.box]
+        com.apple.security.application-groups: ["${BAZZY_TEAM_ID}.tv.bazzy.box"]
   BazzyBoxFileProvider:
     type: app-extension
     platform: macOS
@@ -59,7 +59,7 @@ targets:
         CFBundleDisplayName: BazzyBox
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        BazzyAppGroup: ${BAZZY_TEAM_ID}.tv.bazzy.box
+        BazzyAppGroup: "${BAZZY_TEAM_ID}.tv.bazzy.box"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.fileprovider-nonui
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
@@ -69,4 +69,4 @@ targets:
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
-        com.apple.security.application-groups: [${BAZZY_TEAM_ID}.tv.bazzy.box]
+        com.apple.security.application-groups: ["${BAZZY_TEAM_ID}.tv.bazzy.box"]
