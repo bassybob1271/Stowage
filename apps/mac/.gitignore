@@ -1,0 +1,6 @@
+build/
+BazzyBox.xcodeproj/
+App/Info.plist
+App/*.entitlements
+FileProvider/Info.plist
+FileProvider/*.entitlements

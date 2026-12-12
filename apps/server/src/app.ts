@@ -25,6 +25,7 @@ import { bazzyEnabled, bazzyRoutes, setMemberMarker, SSO_TRIED } from './box/baz
 import { getCookie, setCookie } from 'hono/cookie';
 import { Importer } from './box/importer.js';
 import { playlistRoutes, publicPlaylistRoutes } from './box/playlists.js';
+import { desktopApiRoutes, desktopRoutes, downloadRoutes, subjectFromBearer } from './desktop.js';
 
 export interface AppContext {
   cfg: Config;
@@ -195,9 +196,21 @@ export function createApp(ctx: AppContext) {
     return serveFile(c, m.adapter, st);
   });
 
+  // BazzyBox for Mac: linking page (browser sheet → bazzybox://auth).
+  app.route('/', desktopRoutes(ctx, { bazzySignIn: Boolean(ctx.box) && bazzyEnabled(cfg) }));
+  app.route('/', downloadRoutes(ctx));
+
   // ---------- authenticated ----------
   app.use('/api/*', async (c, next) => {
     if (c.req.path.startsWith('/api/auth/') || c.req.path === '/api/health' || c.req.path.startsWith('/api/box/webhook/')) return next();
+    // Desktop app: a device bearer token instead of the cookie.
+    const auth = c.req.header('authorization');
+    if (auth?.startsWith('Bearer ')) {
+      const bearer = await subjectFromBearer(ctx, auth);
+      if (!bearer) return c.json({ error: 'unauthorized' }, 401);
+      c.set('user' as never, bearer as never);
+      return next();
+    }
     return ctx.sessions.middleware()(c, next);
   });
 
@@ -258,6 +271,7 @@ export function createApp(ctx: AppContext) {
   });
 
   app.route('/api/fs', fsRoutes(ctx));
+  app.route('/api', desktopApiRoutes(ctx));
   app.route('/api/comments', commentRoutes(ctx));
   if (ctx.box) {
     app.route('/api/box/playlists', playlistRoutes(ctx, ctx.box));
@@ -327,7 +341,18 @@ export function createApp(ctx: AppContext) {
         },
       }),
     );
-    app.use('*', serveStatic({ root: relative(process.cwd(), dist) }));
+    app.use(
+      '*',
+      serveStatic({
+        root: relative(process.cwd(), dist),
+        // index.html served for "/" names this build's assets: never let a browser keep an old one.
+        onFound: (p, c) => {
+          if (p.endsWith('.html')) c.header('Cache-Control', 'no-cache');
+        },
+      }),
+    );
+    // An asset from an older build that's gone: a real 404, never the page (a page sent as a script breaks the app).
+    app.get('/assets/*', (c: Context) => c.text('Not found', 404));
     // The page itself must never be cached: it names this build's hashed assets, so an old copy keeps old features.
     app.get('*', (c: Context) => {
       c.header('Cache-Control', 'no-cache');

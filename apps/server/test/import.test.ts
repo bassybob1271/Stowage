@@ -110,7 +110,10 @@ async function signup(email: string) {
   return r.headers.get('set-cookie')!.split(';')[0]!;
 }
 async function work(rounds = 30) {
-  for (let i = 0; i < rounds; i++) await ctx.importer!.tick();
+  for (let i = 0; i < rounds; i++) {
+    await ctx.importer!.tick();
+    await ctx.importer!.idle();
+  }
 }
 const boxFile = (id: string, p: string) => join(dir, 'files', 'u', id, p);
 

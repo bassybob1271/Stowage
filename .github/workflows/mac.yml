@@ -1,0 +1,25 @@
+name: BazzyBox for Mac
+on:
+  push:
+    paths: ['apps/mac/**', '.github/workflows/mac.yml']
+  pull_request:
+    paths: ['apps/mac/**']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Generate project
+        working-directory: apps/mac
+        env:
+          BAZZY_TEAM_ID: CI0000000
+        run: xcodegen generate
+      - name: Build (unsigned)
+        working-directory: apps/mac
+        run: |
+          xcodebuild -project BazzyBox.xcodeproj -scheme BazzyBox -configuration Debug \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build | tail -60
+          test "${PIPESTATUS[0]}" -eq 0
+        shell: bash

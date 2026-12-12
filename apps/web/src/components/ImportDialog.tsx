@@ -1,11 +1,65 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, File as FileIcon, Folder, Pause, Play, Square, Unplug, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, File as FileIcon, Folder, Pause, Play, Search, Square, Unplug, X } from 'lucide-react';
 import { api, type DropboxEntry, type ImportJob } from '../api';
 import { confirmDialog, toast } from './Dialogs';
 
 const fmtBytes = (n: number) =>
   n >= 1e12 ? `${(n / 1e12).toFixed(2)} TB` : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${Math.max(0, Math.round(n / 1e3))} KB`;
+
+const fmtLeft = (sec: number) => {
+  if (sec < 60) return 'under a minute';
+  const m = Math.round(sec / 60);
+  if (m < 60) return `about ${m} min`;
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  if (h < 48) return `about ${h} hr${mm >= 5 ? ` ${mm} min` : ''}`;
+  return `about ${Math.round(h / 24)} days`;
+};
+const fmtDate = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+
+/** Copy speed from recent progress samples (bytes/second), or null until there's enough to go on. */
+function useCopyRate(job: ImportJob) {
+  const samples = useRef<{ t: number; b: number }[]>([]);
+  const copied = job.doneBytes + (job.copyingBytes ?? 0);
+  useEffect(() => {
+    samples.current = [];
+  }, [job.id]);
+  if (job.state !== 'running') {
+    samples.current = [];
+    return null;
+  }
+  const now = Date.now();
+  const list = samples.current;
+  const prev = list.at(-1);
+  if (!prev || prev.b !== copied || now - prev.t > 2500) list.push({ t: now, b: copied });
+  // Keep about the last 2 minutes, so the estimate follows the line's current speed.
+  while (list.length > 2 && now - (list[0]?.t ?? now) > 120_000) list.shift();
+  const first = list[0];
+  const last = list.at(-1);
+  if (!first || !last) return null;
+  const secs = (last.t - first.t) / 1000;
+  if (secs < 8 || last.b <= first.b) return null;
+  return (last.b - first.b) / secs;
+}
+
+const DATE_FILTERS = {
+  any: { label: 'Any date', days: 0 },
+  week: { label: 'Past week', days: 7 },
+  month: { label: 'Past month', days: 31 },
+  year: { label: 'Past year', days: 366 },
+  older: { label: 'Older than a year', days: -366 },
+} as const;
+const SIZE_FILTERS = {
+  any: { label: 'Any size', min: 0, max: Infinity },
+  small: { label: 'Under 100 MB', min: 0, max: 100e6 },
+  mid: { label: '100 MB – 1 GB', min: 100e6, max: 1e9 },
+  big: { label: 'Over 1 GB', min: 1e9, max: Infinity },
+  huge: { label: 'Over 10 GB', min: 10e9, max: Infinity },
+} as const;
+type DateFilter = keyof typeof DATE_FILTERS;
+type SizeFilter = keyof typeof SIZE_FILTERS;
 
 const ACTIVE = new Set(['scanning', 'running', 'paused']);
 const STATE_LABEL: Record<ImportJob['state'], string> = {
@@ -119,13 +173,16 @@ function Progress({ job }: { job: ImportJob }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['box-import'] }),
     onError: (e) => toast((e as Error).message, 'error'),
   });
-  const pct = job.totalBytes ? Math.min(100, (job.doneBytes / job.totalBytes) * 100) : 0;
+  const copied = Math.min(job.totalBytes, job.doneBytes + (job.copyingBytes ?? 0));
+  const pct = job.totalBytes ? Math.min(100, (copied / job.totalBytes) * 100) : 0;
+  const rate = useCopyRate(job);
+  const left = rate ? (job.totalBytes - copied) / rate : null;
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline gap-2">
         <h3 className="font-semibold">{STATE_LABEL[job.state]}</h3>
         <span className="ml-auto text-xs text-muted tabular-nums">
-          {job.state === 'scanning' ? 'Checking sizes and your space…' : `${job.doneFiles}/${job.totalFiles} files · ${fmtBytes(job.doneBytes)} of ${fmtBytes(job.totalBytes)}`}
+          {job.state === 'scanning' ? 'Checking sizes and your space…' : `${job.doneFiles}/${job.totalFiles} files · ${fmtBytes(copied)} of ${fmtBytes(job.totalBytes)}`}
         </span>
       </div>
       <div className="relative h-3 rounded-full bg-[var(--hover)] overflow-hidden">
@@ -134,6 +191,18 @@ function Progress({ job }: { job: ImportJob }) {
           style={job.state === 'scanning' ? undefined : { width: `${pct}%` }}
         />
       </div>
+      {job.state !== 'scanning' && (
+        <p className="text-xs text-muted tabular-nums flex gap-2">
+          <span>
+            {job.state === 'paused'
+              ? 'Paused'
+              : left !== null
+                ? `Time left: ${fmtLeft(left)}`
+                : 'Working out time left…'}
+          </span>
+          {rate && job.state === 'running' && <span className="ml-auto">{fmtBytes(rate)}/s · {Math.round(pct)}%</span>}
+        </p>
+      )}
       {job.failedFiles > 0 && <p className="text-xs text-amber-500">{job.failedFiles} file(s) couldn’t be copied after 3 tries. They’re skipped; the rest keeps going.</p>}
       {job.failedFiles > 0 && job.error && <p className="text-xs text-muted break-words">{job.error}</p>}
       <div className="flex gap-2">
@@ -178,7 +247,13 @@ function Failed({ job, onDone }: { job: ImportJob; onDone: () => void }) {
 function Picker({ label, onStarted }: { label?: string | null; onStarted: () => void }) {
   const [path, setPath] = useState('');
   const [picked, setPicked] = useState<Map<string, DropboxEntry>>(new Map());
+  const [find, setFind] = useState('');
+  const [when, setWhen] = useState<DateFilter>('any');
+  const [size, setSize] = useState<SizeFilter>('any');
+  const filtering = when !== 'any' || size !== 'any';
+  const [sort, setSort] = useState<{ by: 'name' | 'date' | 'size'; desc: boolean }>({ by: 'name', desc: false });
   const list = useQuery({ queryKey: ['dropbox-list', path], queryFn: () => api.box.importer.list(path) });
+  useEffect(() => setFind(''), [path]);
 
   const start = useMutation({
     mutationFn: () => api.box.importer.start([...picked.keys()]),
@@ -199,7 +274,41 @@ function Picker({ label, onStarted }: { label?: string | null; onStarted: () => 
     });
 
   const crumbs = path.split('/').filter(Boolean);
-  const entries = list.data?.entries ?? [];
+  const all = list.data?.entries;
+  const entries = useMemo(() => {
+    const q = find.trim().toLowerCase();
+    const d = DATE_FILTERS[when].days;
+    const cut = Date.now() - Math.abs(d) * 86_400_000;
+    const sz = SIZE_FILTERS[size];
+    const rows = (all ?? []).filter((e) => {
+      if (q && !e.name.toLowerCase().includes(q)) return false;
+      // A date or size filter is about files: folders have neither, so they step aside while one is on.
+      if ((d || size !== 'any') && e.folder) return false;
+      if (d) {
+        const t = e.modified ? Date.parse(e.modified) : NaN;
+        if (Number.isNaN(t) || (d > 0 ? t < cut : t >= cut)) return false;
+      }
+      if (size !== 'any' && (e.size < sz.min || e.size >= sz.max)) return false;
+      return true;
+    });
+    const dir = sort.desc ? -1 : 1;
+    const cmp = (a: DropboxEntry, b: DropboxEntry) => {
+      if (sort.by === 'date') return ((a.modified ?? '') < (b.modified ?? '') ? -1 : (a.modified ?? '') > (b.modified ?? '') ? 1 : 0) * dir || a.name.localeCompare(b.name);
+      if (sort.by === 'size') return (a.size - b.size) * dir || a.name.localeCompare(b.name);
+      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) * dir;
+    };
+    // Folders stay on top (they have no date or size of their own); each group follows the chosen order.
+    return [...rows].sort((a, b) => (a.folder === b.folder ? cmp(a, b) : a.folder ? -1 : 1));
+  }, [all, find, sort, when, size]);
+  const filteredSize = filtering ? entries.reduce((n, e) => n + e.size, 0) : 0;
+  const sortBy = (by: 'name' | 'date' | 'size') =>
+    setSort((s) => (s.by === by ? { by, desc: !s.desc } : { by, desc: by !== 'name' }));
+  const Head = ({ by, label, className }: { by: 'name' | 'date' | 'size'; label: string; className: string }) => (
+    <button className={`flex items-center gap-1 hover:text-[var(--color-text,inherit)] ${sort.by === by ? 'font-semibold' : ''} ${className}`} onClick={() => sortBy(by)} title={`Sort by ${label.toLowerCase()}`}>
+      {label}
+      {sort.by === by && (sort.desc ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
+    </button>
+  );
   const allHere = entries.length > 0 && entries.every((e) => picked.has(e.path));
   const knownBytes = [...picked.values()].reduce((a, e) => a + (e.folder ? 0 : e.size), 0);
   const folders = [...picked.values()].filter((e) => e.folder).length;
@@ -215,6 +324,21 @@ function Picker({ label, onStarted }: { label?: string | null; onStarted: () => 
             <button className="hover:underline" onClick={() => setPath('/' + crumbs.slice(0, i + 1).join('/'))}>{c}</button>
           </span>
         ))}
+      </div>
+
+      <div className="flex items-center gap-2 text-xs flex-wrap">
+        <select className="rounded-md border border-line bg-panel px-2 py-1" aria-label="Filter by date" value={when} onChange={(e) => setWhen(e.target.value as DateFilter)}>
+          {Object.entries(DATE_FILTERS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+        </select>
+        <select className="rounded-md border border-line bg-panel px-2 py-1" aria-label="Filter by size" value={size} onChange={(e) => setSize(e.target.value as SizeFilter)}>
+          {Object.entries(SIZE_FILTERS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+        </select>
+        {filtering && (
+          <>
+            <span className="text-muted">Files only · {entries.length} match · {fmtBytes(filteredSize)}</span>
+            <button className="hover:underline text-muted" onClick={() => { setWhen('any'); setSize('any'); }}>Clear</button>
+          </>
+        )}
       </div>
 
       <div className="rounded-lg border border-line max-h-80 overflow-y-auto">
@@ -236,10 +360,26 @@ function Picker({ label, onStarted }: { label?: string | null; onStarted: () => 
               <ChevronLeft size={12} /> Up
             </button>
           )}
-          <span className="ml-auto">{list.isFetching ? 'Loading…' : `${entries.length} items`}</span>
+          <label className="flex items-center gap-1 flex-1 min-w-0 rounded-md border border-line px-2 py-0.5 ml-1">
+            <Search size={12} className="shrink-0" />
+            <input
+              className="bg-transparent outline-none flex-1 min-w-0 text-xs"
+              placeholder="Search this folder"
+              aria-label="Search this folder"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+            />
+          </label>
+          <span className="whitespace-nowrap">{list.isFetching ? 'Loading…' : find || filtering ? `${entries.length} of ${all?.length ?? 0}` : `${entries.length} items`}</span>
+        </div>
+        <div className="flex items-center gap-2 px-3 py-1 border-b border-line text-[11px] uppercase tracking-wide text-muted sticky top-[37px] bg-panel">
+          <span className="w-[13px] shrink-0" />
+          <Head by="name" label="Name" className="flex-1 min-w-0 text-left" />
+          <Head by="date" label="Date" className="w-24 justify-end shrink-0" />
+          <Head by="size" label="Size" className="w-16 justify-end shrink-0" />
         </div>
         {list.isError && <div className="p-3 text-red-500">{(list.error as Error).message}</div>}
-        {!list.isPending && entries.length === 0 && !list.isError && <div className="p-3 text-muted">This folder is empty.</div>}
+        {!list.isPending && entries.length === 0 && !list.isError && <div className="p-3 text-muted">{find || filtering ? 'Nothing in this folder matches.' : 'This folder is empty.'}</div>}
         {entries.map((e) => (
           <div key={e.path} className="flex items-center gap-2 px-3 py-1.5 hover:bg-[var(--hover)]">
             <input type="checkbox" aria-label={`Select ${e.name}`} checked={picked.has(e.path)} onChange={() => toggle(e)} />
@@ -254,7 +394,8 @@ function Picker({ label, onStarted }: { label?: string | null; onStarted: () => 
                 <span className="truncate">{e.name}</span>
               </label>
             )}
-            {!e.folder && <span className="text-xs text-muted tabular-nums">{fmtBytes(e.size)}</span>}
+            <span className="w-24 shrink-0 text-right text-xs text-muted tabular-nums">{fmtDate(e.modified)}</span>
+            <span className="w-16 shrink-0 text-right text-xs text-muted tabular-nums">{e.folder ? '—' : fmtBytes(e.size)}</span>
           </div>
         ))}
       </div>

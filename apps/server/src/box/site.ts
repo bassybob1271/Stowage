@@ -179,6 +179,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
     <a href="#pricing">Pricing</a>
     <a href="#switch">Why switch</a>
     <a href="#faq">FAQ</a>
+    <a href="/mac">Mac app</a>
     ${about ? `<a href="${about}">About</a>` : ''}
     ${tv ? `<a href="${tv}">Bazzy TV</a>` : ''}
     ${live ? `<a href="${live}">Live</a>` : ''}
@@ -195,6 +196,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
     <p class="lede">${liteTb} TB for ${litePrice} a month, ${flexTb} TB for ${flexPrice}. Pay for the space you keep, change plans any day, and never lose a file because you downgraded.</p>
     <div class="ctas">
       <a class="btn go" href="${ctaHref}">${o.signupOpen ? `Start with ${freeLabel} free` : 'Sign in'}</a>
+      <a class="btn" href="/mac">Download for Mac</a>
       <a class="btn" href="#pricing">See pricing</a>
     </div>
     <p class="small">From Bazzy TV. No card needed for the free plan. Every plan includes <a href="#player">Mazzy</a>, the player and playlist maker for your songs and videos.</p>
@@ -332,6 +334,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
   <details><summary>How do credits work?</summary><p>Buy a pack by card and the credits land in your wallet. Flex renews from the wallet every 30 days, and extra storage and paid sends come out of it too. Bigger packs include bonus credits.</p></details>
   <details><summary>Can I get my money back?</summary><p>Unused purchased credits are refundable when you close your account. Contact support and we'll process it.</p></details>
   <details><summary>Where are my files stored?</summary><p>On Backblaze B2, always-hot cloud storage with data centers in North America and Europe. Your files sit in a private space only your account can open.</p></details>
+  <details><summary>Is there a desktop app, like Dropbox's?</summary><p>Yes. <a href="/mac">BazzyBox for Mac</a> puts your BazzyBox in Finder as a folder. Files stay online until you open them, you choose the folders to keep on your Mac, and deleting in Finder can lower your bill the next day.</p></details>
   <details><summary>Is BazzyBox part of Bazzy TV?</summary><p>Yes. It's the storage side of Bazzy TV, made for the same filmmakers and musicians who stream and publish there.</p></details>
 </div>
 </section>
