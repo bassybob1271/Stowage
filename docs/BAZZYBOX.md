@@ -62,6 +62,8 @@ The **Mazzy** button sits in the BazzyBox header and at the top of the sidebar. 
 - **Privacy:** the page shows no owner details and asks search engines not to index it.
 - **Turning sharing off:** **Stop sharing** kills the link at once. Sharing again makes a new link.
 
+**Release ready → Send to Bazzy Music.** When the songs, order and cover are final, the owner ticks **Release ready** (saved on the playlist as `releaseReady`). A **Send to Bazzy Music** button then appears. It saves any unsaved edits, turns on the share link if it's off (Bazzy Music copies the songs from it), and opens `{BAZZY_MUSIC_URL}/studio?mazzy=<share link>&title=<name>&kind=single|ep|album` in a new tab. The type is a guess from the number of songs (1–3 single, 4–6 EP, 7+ album), and the artist can change it there. Only the audio tracks go over; videos stay in Mazzy, and the cover becomes the artwork. `BAZZY_MUSIC_URL` defaults to `https://music.bazzy.tv`; set it empty to hide the button.
+
 Files must exist in the owner's folder and be playable when the playlist is saved. A track deleted later simply stops playing on the shared page. Code: `apps/server/src/box/playlists.ts` and `apps/web/src/components/PlaylistMaker.tsx`; tests in `apps/server/test/playlists.test.ts`.
 
 ## Sign in with Bazzy TV

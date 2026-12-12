@@ -182,6 +182,22 @@ describe('Mazzy playlists', () => {
     expect((await alice.call(`/api/box/playlists/${r.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ previewSec: 9999 }) })).status).toBe(400);
   });
 
+  it('marks a playlist release ready (and back), keeps it private, and tells the app where Bazzy Music is', async () => {
+    type R = Pl & { releaseReady: boolean };
+    const r = (await (await alice.call('/api/box/playlists', { method: 'POST', headers: json, body: JSON.stringify({ title: 'Swamp Sessions', items: ['Mixes/01 Night Drive.wav'] }) })).json()) as R;
+    expect(r.releaseReady).toBe(false);
+    const patch = (who: typeof alice, body: unknown) => who.call(`/api/box/playlists/${r.id}`, { method: 'PATCH', headers: json, body: JSON.stringify(body) });
+    const on = (await (await patch(alice, { releaseReady: true })).json()) as R;
+    expect(on.releaseReady).toBe(true);
+    expect(on.title).toBe('Swamp Sessions');
+    expect(((await (await alice.call(`/api/box/playlists/${r.id}`)).json()) as R).releaseReady).toBe(true);
+    expect((await patch(bob, { releaseReady: true })).status).toBe(404);
+    expect((await patch(alice, { releaseReady: 'yes' })).status).toBe(400);
+    expect(((await (await patch(alice, { releaseReady: false })).json()) as R).releaseReady).toBe(false);
+    const session = (await (await alice.call('/api/auth/session')).json()) as { sites: { music: string | null } };
+    expect(session.sites.music).toBe('https://music.bazzy.tv');
+  });
+
   it('escapes titles on the public page', async () => {
     const r = (await (await alice.call('/api/box/playlists', { method: 'POST', headers: json, body: JSON.stringify({ title: '<img src=x onerror=alert(1)>', items: ['Mixes/01 Night Drive.wav'] }) })).json()) as Pl;
     const s = (await (await alice.call(`/api/box/playlists/${r.id}/share`, { method: 'POST' })).json()) as { url: string };

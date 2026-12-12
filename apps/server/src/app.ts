@@ -172,7 +172,7 @@ export function createApp(ctx: AppContext) {
       account: Boolean(accountIdOf(s?.sub)),
       admin: s?.sub === 'owner',
       bazzy: Boolean(ctx.box) && bazzyEnabled(cfg),
-      sites: ctx.box ? { tv: cfg.BAZZY_TV_URL ?? null, live: cfg.BAZZY_LIVE_URL ?? null, chat: cfg.BAZZY_CHAT_URL ?? null, about: cfg.BAZZY_ABOUT_URL ?? null, home: cfg.BAZZY_HOME_URL } : undefined,
+      sites: ctx.box ? { tv: cfg.BAZZY_TV_URL ?? null, live: cfg.BAZZY_LIVE_URL ?? null, chat: cfg.BAZZY_CHAT_URL ?? null, music: cfg.BAZZY_MUSIC_URL ?? null, about: cfg.BAZZY_ABOUT_URL ?? null, home: cfg.BAZZY_HOME_URL } : undefined,
     });
   });
 
