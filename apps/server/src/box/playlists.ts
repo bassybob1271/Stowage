@@ -9,7 +9,7 @@
  *   GET    /                      list
  *   POST   /                      create {title, description?, items?}
  *   GET    /:id                   one playlist with its tracks
- *   PATCH  /:id                   {title?, description?, items?}
+ *   PATCH  /:id                   {title?, description?, items?, previewSec?, releaseReady?}
  *   DELETE /:id
  *   PUT    /:id/cover             raw JPEG/PNG/WebP body (≤ 1.5 MB; the web app resizes first)
  *   DELETE /:id/cover
@@ -68,7 +68,10 @@ const createSchema = z.object({
   /** Seconds of each track the share page plays; 0 = whole tracks. */
   previewSec: z.number().int().min(0).max(120).default(0),
 });
-const patchSchema = createSchema.partial();
+const patchSchema = createSchema.partial().extend({
+  /** Songs, order and cover are final: Mazzy then offers "Send to Bazzy Music". */
+  releaseReady: z.boolean().optional(),
+});
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const parseItems = (raw: string): string[] => {
@@ -134,6 +137,7 @@ export function playlistRoutes(ctx: AppContext, box: BoxService) {
       shareUrl: shareUrl(c, p.shareToken),
       views: p.plays,
       previewSec: p.previewSec,
+      releaseReady: Boolean(p.releaseReady),
       updatedAt: p.updatedAt,
     };
   };
@@ -165,6 +169,7 @@ export function playlistRoutes(ctx: AppContext, box: BoxService) {
         shareToken: null,
         plays: 0,
         previewSec: body.previewSec,
+        releaseReady: 0,
         createdAt: now,
         updatedAt: now,
       };
@@ -185,6 +190,7 @@ export function playlistRoutes(ctx: AppContext, box: BoxService) {
       if (body.title !== undefined) set.title = body.title;
       if (body.description !== undefined) set.description = body.description;
       if (body.previewSec !== undefined) set.previewSec = body.previewSec;
+      if (body.releaseReady !== undefined) set.releaseReady = body.releaseReady ? 1 : 0;
       if (body.items !== undefined) set.items = JSON.stringify(await checkItems(p.accountId, body.items));
       await orm.update(t).set(set).where(eq(t.id, p.id));
       return c.json(view(c, { ...p, ...set } as typeof p));

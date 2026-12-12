@@ -35,7 +35,7 @@ export interface Session {
   /** "Sign in with Bazzy TV" is configured. */
   bazzy?: boolean;
   /** Sister Bazzy sites (BazzyBox mode). */
-  sites?: { tv: string | null; live: string | null; chat?: string | null; about?: string | null; home?: string };
+  sites?: { tv: string | null; live: string | null; chat?: string | null; music?: string | null; about?: string | null; home?: string };
 }
 
 export interface BoxPlan {
@@ -127,6 +127,8 @@ export interface Playlist {
   views: number;
   /** Seconds of each track the share page plays; 0 = whole tracks. */
   previewSec: number;
+  /** Marked "Release ready": songs, order and cover are final. */
+  releaseReady: boolean;
   updatedAt: string;
 }
 
@@ -174,7 +176,7 @@ export const api = {
       get: (id: string) => call<Playlist>(`/api/box/playlists/${enc(id)}`),
       create: (title: string, items: string[] = []) =>
         call<Playlist>('/api/box/playlists', { method: 'POST', body: JSON.stringify({ title, items }) }),
-      update: (id: string, patch: { title?: string; description?: string; items?: string[]; previewSec?: number }) =>
+      update: (id: string, patch: { title?: string; description?: string; items?: string[]; previewSec?: number; releaseReady?: boolean }) =>
         call<Playlist>(`/api/box/playlists/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
       remove: (id: string) => call(`/api/box/playlists/${enc(id)}`, { method: 'DELETE' }),
       setCover: async (id: string, blob: Blob) => {

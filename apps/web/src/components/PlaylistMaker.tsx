@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Copy, ExternalLink, Film, Folder, ImagePlus, Link2, ListMusic, Music, Pause, Play, Plus, Trash2, Upload, X,
+  ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Copy, ExternalLink, Film, Folder, ImagePlus, Link2, ListMusic, Music, Pause, Rocket, Play, Plus, Trash2, Upload, X,
 } from 'lucide-react';
 import { mimeFor, type FileStat } from '@stowage/shared';
 import { api, rawUrl, type Playlist } from '../api';
@@ -49,7 +49,7 @@ function Cover({ p, size = 'full' }: { p: Pick<Playlist, 'coverUrl' | 'title'>; 
 }
 
 /** Mazzy, BazzyBox's playlist maker: playlists of your audio and video, with a cover picture and a public link. */
-export function PlaylistMaker({ mount, onClose, initialId = null }: { mount: string; onClose: () => void; initialId?: string | null }) {
+export function PlaylistMaker({ mount, onClose, initialId = null, musicUrl = null }: { mount: string; onClose: () => void; initialId?: string | null; musicUrl?: string | null }) {
   const [openId, setOpenId] = useState<string | null>(initialId);
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ['playlists'], queryFn: api.box.playlists.list });
@@ -96,7 +96,7 @@ export function PlaylistMaker({ mount, onClose, initialId = null }: { mount: str
         </header>
         <div className="flex-1 min-h-0 overflow-y-auto">
           {openId ? (
-            <Editor id={openId} mount={mount} onDeleted={() => setOpenId(null)} />
+            <Editor id={openId} mount={mount} musicUrl={musicUrl} onDeleted={() => setOpenId(null)} />
           ) : list.isPending ? (
             <p className="p-6 text-sm text-muted">Loading…</p>
           ) : list.isError ? (
@@ -140,7 +140,16 @@ export function PlaylistMaker({ mount, onClose, initialId = null }: { mount: str
   );
 }
 
-function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted: () => void }) {
+/** The Bazzy Music studio, opened on "New release → From Mazzy" with the link, title and type filled in. */
+export function musicStudioUrl(musicUrl: string, shareUrl: string, title: string, songs: number) {
+  const u = new URL('/studio', musicUrl);
+  u.searchParams.set('mazzy', shareUrl);
+  if (title) u.searchParams.set('title', title);
+  u.searchParams.set('kind', songs <= 3 ? 'single' : songs <= 6 ? 'ep' : 'album');
+  return u.toString();
+}
+
+function Editor({ id, mount, musicUrl, onDeleted }: { id: string; mount: string; musicUrl: string | null; onDeleted: () => void }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['playlist', id], queryFn: () => api.box.playlists.get(id) });
   const [title, setTitle] = useState('');
@@ -225,6 +234,7 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
     setItems(p.tracks.map((t) => t.path));
   }, [p]);
 
+  const audioCount = items.filter((x) => playable(x) === 'audio').length;
   const dirty = !!p && (title !== p.title || description !== p.description || items.join('\n') !== p.tracks.map((t) => t.path).join('\n'));
   const fresh = (np: Playlist) => {
     qc.setQueryData(['playlist', id], np);
@@ -256,6 +266,39 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
     },
     onError: (e) => toast((e as Error).message, 'error'),
   });
+
+  const setReady = useMutation({
+    mutationFn: (ready: boolean) => api.box.playlists.update(id, { releaseReady: ready }),
+    onSuccess: (np) => {
+      fresh(np);
+      toast(np.releaseReady ? 'Marked release ready.' : 'No longer marked release ready.');
+    },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+
+  // Send to Bazzy Music: save, make sure the share link is on (Bazzy Music copies the songs from it),
+  // then open the Bazzy Music studio with the link, title and release type filled in.
+  const [sending, setSending] = useState(false);
+  async function sendToMusic() {
+    if (!musicUrl) return;
+    // Open the tab now, while this is still the click: browsers block windows opened after a wait.
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    setSending(true);
+    try {
+      if (dirty) fresh(await api.box.playlists.update(id, { title: title.trim(), description, items }));
+      const url = p?.shareUrl ?? (await api.box.playlists.share(id)).url;
+      void q.refetch().then(() => qc.invalidateQueries({ queryKey: ['playlists'] }));
+      const target = musicStudioUrl(musicUrl, url, title.trim(), audioCount);
+      if (tab) tab.location.href = target;
+      else window.location.href = target;
+    } catch (e) {
+      tab?.close();
+      toast((e as Error).message, 'error');
+    } finally {
+      setSending(false);
+    }
+  }
 
   async function stopSharing() {
     const ok = await confirmDialog({ title: 'Stop sharing?', message: 'The current link stops working right away. You can make a new link later.', confirm: 'Stop sharing', danger: true });
@@ -413,6 +456,36 @@ function Editor({ id, mount, onDeleted }: { id: string; mount: string; onDeleted
             </span>
           </span>
         </label>
+      </section>
+
+      <section className="rounded-lg border border-line p-3 flex flex-col gap-3" aria-label="Release">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            className="accent-[#ff3d5a] w-4 h-4"
+            checked={p.releaseReady}
+            disabled={setReady.isPending}
+            onChange={(e) => setReady.mutate(e.currentTarget.checked)}
+          />
+          <span>
+            <span className="font-semibold">Release ready</span>
+            <span className="block text-xs text-muted">
+              {p.releaseReady ? 'The songs, order and cover are final.' : 'Tick this when the songs, order and cover are final.'}
+            </span>
+          </span>
+        </label>
+        {p.releaseReady && musicUrl && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button className="btn btn-primary" disabled={!audioCount || !title.trim() || sending} onClick={() => void sendToMusic()}>
+              <Rocket size={16} /> {sending ? 'Opening Bazzy Music…' : 'Send to Bazzy Music'}
+            </button>
+            <span className="text-xs text-muted">
+              {!audioCount
+                ? 'Add songs first: Bazzy Music takes the audio tracks.'
+                : `Opens your Bazzy Music studio with ${audioCount} ${audioCount === 1 ? 'song' : 'songs'} in this order${p.coverUrl ? ' and this cover as the artwork' : '. Add a cover picture to use it as the artwork'}.${items.length > audioCount ? ' Videos stay in Mazzy.' : ''}${p.shareUrl ? '' : ' This turns on the share link, which Bazzy Music copies the songs from.'}`}
+            </span>
+          </div>
+        )}
       </section>
 
       <section aria-label="Tracks">
