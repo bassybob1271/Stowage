@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, ListPlus, Music } from 'lucide-react';
+import { Pause, Play, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, ListPlus, Music, RotateCcw, RotateCw, Square } from 'lucide-react';
 import type WaveSurfer from 'wavesurfer.js';
 import { thumbUrl } from '../api';
 import { useStore } from '../lib/store';
@@ -108,9 +108,12 @@ export default function AudioView({ mount, file, url, siblings }: PreviewProps) 
         <div className="flex items-center gap-2" data-keys>
           <button className={`btn btn-icon hover:!bg-white/10 ${s.shuffle ? 'text-sky-400' : ''}`} aria-pressed={s.shuffle} aria-label="Shuffle" onClick={player.toggleShuffle}><Shuffle size={18} /></button>
           <button className="btn btn-icon hover:!bg-white/10" aria-label="Previous track" onClick={player.prev}><SkipBack size={22} /></button>
+          <button className="btn btn-icon hover:!bg-white/10" aria-label="Back 15 seconds" title="Back 15 seconds" disabled={!isCurrent} onClick={() => player.seek(Math.max(0, playerStore.get().time - 15))}><RotateCcw size={20} /></button>
           <button className="rounded-full bg-white text-black p-3 hover:scale-105 transition" aria-label={s.playing && isCurrent ? 'Pause' : 'Play'} onClick={() => (isCurrent ? player.toggle() : playFolder([{ mount: mount.id, path: file.path, name: file.name }], file.path))}>
             {s.playing && isCurrent ? <Pause size={24} /> : <Play size={24} />}
           </button>
+          <button className="btn btn-icon hover:!bg-white/10" aria-label="Stop" title="Stop (back to the start)" disabled={!isCurrent} onClick={() => { if (playerStore.get().playing) player.toggle(); player.seek(0); }}><Square size={18} /></button>
+          <button className="btn btn-icon hover:!bg-white/10" aria-label="Forward 15 seconds" title="Forward 15 seconds" disabled={!isCurrent} onClick={() => { const st = playerStore.get(); player.seek(Math.min((st.duration || Infinity) - 0.1, st.time + 15)); }}><RotateCw size={20} /></button>
           <button className="btn btn-icon hover:!bg-white/10" aria-label="Next track" onClick={player.next}><SkipForward size={22} /></button>
           <button className={`btn btn-icon hover:!bg-white/10 ${s.repeat !== 'off' ? 'text-sky-400' : ''}`} aria-label={`Repeat: ${s.repeat}`} onClick={player.cycleRepeat}>
             {s.repeat === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}

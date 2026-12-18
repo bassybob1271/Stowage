@@ -409,7 +409,7 @@ ol{list-style:none;padding:0;margin:32px 0 0}
 .ctl button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;font-size:16px}
 .ctl button.play{background:var(--red);border-color:var(--red);color:#fff}
 .now{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-audio{width:100%;height:36px;grid-column:1/-1}
+audio{width:100%;height:36px;grid-column:1/-1;order:-1} /* the position slider sits above the transport buttons */
 .foot{margin-top:40px;font-size:14px;color:var(--mute)}
 .empty{text-align:center;padding:80px 16px}
 .empty h1{font-size:28px;margin-bottom:10px}
@@ -462,7 +462,7 @@ function playerHtml(p: { title: string; description: string; items: string; cove
 </div>
 <div class="bar" id="bar" hidden>
   <div class="in">
-    <div class="ctl"><button type="button" id="prev" aria-label="Previous">⏮</button><button type="button" class="play" id="toggle" aria-label="Play or pause">▶</button><button type="button" id="next" aria-label="Next">⏭</button></div>
+    <div class="ctl"><button type="button" id="prev" aria-label="Previous" title="Previous">⏮</button><button type="button" id="back15" aria-label="Back 15 seconds" title="Back 15 seconds">↺</button><button type="button" class="play" id="toggle" aria-label="Play or pause">▶</button><button type="button" id="stop" aria-label="Stop" title="Stop">■</button><button type="button" id="fwd15" aria-label="Forward 15 seconds" title="Forward 15 seconds">↻</button><button type="button" id="next" aria-label="Next" title="Next">⏭</button></div>
     <div class="now" id="now" aria-live="polite"></div>
     <audio id="audio" controls preload="none"></audio>
   </div>
@@ -540,6 +540,10 @@ export const playerJs = String.raw`
   $('next').addEventListener('click', () => play(Math.min(pos + 1, order.length - 1)));
   $('prev').addEventListener('click', () => play(Math.max(pos - 1, 0)));
   toggle.addEventListener('click', () => { const m = media(); if (pos < 0) play(0); else if (m.paused) m.play(); else m.pause(); });
+  const skip = (s) => { if (pos < 0) return; const m = media(); m.currentTime = Math.max(0, Math.min((m.duration || Infinity) - 0.1, m.currentTime + s)); };
+  $('back15').addEventListener('click', () => skip(-15));
+  $('fwd15').addEventListener('click', () => skip(15));
+  $('stop').addEventListener('click', () => { if (pos < 0) return; const m = media(); m.pause(); m.currentTime = clipStart; });
   // Listeners can switch a preview playlist to whole tracks.
   const full = $('fullsongs'); if (full) full.addEventListener('click', () => {
     const on = full.getAttribute('aria-pressed') !== 'true';
