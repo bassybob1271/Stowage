@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown, ArrowUp, ChevronRight, Download, FolderPlus, LayoutGrid, List, Trash2, MoveRight, Pencil, Link2, Hash, Star,
-  ExternalLink, RefreshCw, Share2, MessageSquare, ListMusic, UploadCloud } from 'lucide-react';
+  ExternalLink, RefreshCw, Share2, MessageSquare, ListMusic, UploadCloud, Rocket } from 'lucide-react';
 import type { FileStat, MountInfo } from '@stowage/shared';
 import { api, downloadUrl, thumbUrl, zipUrl, ApiError } from '../api';
 import { href, navigate } from '../lib/router';
@@ -13,6 +13,7 @@ import { enqueue } from '../uploads';
 import { confirmDialog, promptDialog, toast } from './Dialogs';
 import { FileIcon } from './FileIcon';
 import { Previewer } from './Previewer';
+import { PublishDialog, publishKind } from './PublishDialog';
 
 type SortKey = 'name' | 'size' | 'modifiedAt' | 'type';
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -52,7 +53,8 @@ async function collectDropped(items: DataTransferItemList): Promise<{ file: File
 /** Marks a drag that started inside the file list (a move, not an upload). */
 const DRAG_TYPE = 'application/x-bazzybox-paths';
 
-export function FileBrowser({ mount, path, open, filter }: { mount: MountInfo; path: string; open: string | null; filter: string }) {
+export function FileBrowser({ mount, path, open, filter, sites }: { mount: MountInfo; path: string; open: string | null; filter: string; sites?: { tv?: string | null; music?: string | null } }) {
+  const [publishing, setPublishing] = useState<FileStat | null>(null);
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['list', mount.id, path], queryFn: () => api.listAll(mount.id, path) });
   const [view, setView] = useState<'list' | 'grid'>(() => local.get('view', 'list'));
@@ -763,6 +765,9 @@ export function FileBrowser({ mount, path, open, filter }: { mount: MountInfo; p
           {menuTarget && <button disabled={mount.readOnly} onClick={() => void act.rename(menuTarget)}><Pencil size={15} /> Rename <span className="ml-auto text-xs text-muted">F2</span></button>}
           {sel.length > 0 && <button disabled={mount.readOnly} onClick={() => void act.move(sel)}><MoveRight size={15} /> Move…</button>}
           {sel.length > 0 && isBox && <button onClick={() => void act.makePlaylist(sel)}><ListMusic size={15} /> Make playlist{sel.length > 1 ? ` (${sel.length})` : ''}</button>}
+          {menuTarget && isBox && sites && publishKind(menuTarget) && (sites.tv || sites.music) && (
+            <button onClick={() => (setMenu(null), setPublishing(menuTarget))}><Rocket size={15} /> Publish…</button>
+          )}
           {menuTarget && <button onClick={() => void act.copyLink(menuTarget)}><Link2 size={15} /> Copy link</button>}
           {menuTarget && !menuTarget.isDir && /^box-[0-9a-f]{16}$/.test(mount.id) && (
             <button onClick={() => void act.shareLink(menuTarget)}><Share2 size={15} /> Create share link</button>
@@ -780,6 +785,8 @@ export function FileBrowser({ mount, path, open, filter }: { mount: MountInfo; p
           {sel.length === 0 && <button disabled={mount.readOnly} onClick={() => void act.newFolder()}><FolderPlus size={15} /> New folder</button>}
         </ContextMenu>
       )}
+
+      {publishing && sites && <PublishDialog file={publishing} sites={sites} onClose={() => setPublishing(null)} />}
 
       {openFile && (
         <Previewer

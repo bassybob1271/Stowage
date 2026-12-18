@@ -182,7 +182,7 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
               No mounts configured. Add one in <button className="underline" onClick={() => setSettings(true)}>Settings</button> or in <code>mounts.yaml</code>.
             </div>
           )}
-          {current && <FileBrowser key={current.id} mount={current} path={loc.path} open={loc.open} filter={filter} />}
+          {current && <FileBrowser key={current.id} mount={current} path={loc.path} open={loc.open} filter={filter} sites={sites} />}
           {loc.mount && !current && !mounts.isPending && <div className="p-8 text-sm text-muted">Unknown mount “{loc.mount}”.</div>}
         </main>
       </div>
