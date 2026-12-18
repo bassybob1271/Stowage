@@ -5,6 +5,7 @@ import { ext } from '../lib/format';
 import { audio } from '../player';
 import type { PreviewProps } from './registry';
 import { CommentMarkers, CommentPanel, useTimedComments } from '../components/Comments';
+import { Transport, mediaControls } from '../components/Transport';
 
 /** SRT → WebVTT (timestamps use '.' and a header). */
 export function srtToVtt(srt: string) {
@@ -22,6 +23,7 @@ export default function VideoView({ mount, file, url, siblings }: PreviewProps) 
   const [duration, setDuration] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [showComments, setShowComments] = useState(true);
+  const [playing, setPlaying] = useState(false);
   const comments = useTimedComments(mount.id, file.path);
   const seekTo = (t: number) => {
     const v = ref.current;
@@ -99,6 +101,8 @@ export default function VideoView({ mount, file, url, siblings }: PreviewProps) 
             crossOrigin="use-credentials"
             className="max-w-full max-h-full"
             onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
             onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
             onDurationChange={(e) => setDuration(e.currentTarget.duration)}
             onError={() => setErr('The browser could not play this video (codec not supported?). Try downloading it.')}
@@ -110,6 +114,13 @@ export default function VideoView({ mount, file, url, siblings }: PreviewProps) 
       <div className="shrink-0 px-3 pt-2" data-keys>
         <CommentMarkers comments={comments.data ?? []} duration={duration} time={time} onSeek={seekTo} onPick={(c) => (setPicked(c.id), setShowComments(true))} />
       </div>
+      <Transport
+        className="shrink-0 pt-2"
+        playing={playing}
+        onToggle={() => mediaControls(ref.current).toggle()}
+        onStop={() => mediaControls(ref.current).stop()}
+        onSkip={(sec) => mediaControls(ref.current).skip(sec)}
+      />
       <div className="shrink-0 flex items-center justify-center gap-2 py-2 text-sm" data-keys>
         <label className="flex items-center gap-1 text-neutral-400">
           Speed
