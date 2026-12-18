@@ -304,7 +304,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
       <li><b>Send to clients.</b> Share links with Range support for streaming, ${sendGb}/GB past your allowance, compared with $0.25/GB on MASV.</li>
       <li><b>Mazzy playlists.</b> Pick mixes, stems or video, add a cover picture and send one link to a player page anyone can open.</li>
       <li><b>Bring your Dropbox.</b> Connect once, tick the folders, and BazzyBox copies them over in the background. Nothing in your Dropbox changes.</li>
-      <li><b>Next: publish to Bazzy TV.</b> Send a finished cut from your box straight to your channel. Coming soon.</li>
+      <li><b>Publish from your box.</b> Right-click a song to send it to Bazzy Music, or a video to Bazzy TV's Live Concerts or Films. The file stays in your box.</li>
     </ul>
   </div>
   <div>
