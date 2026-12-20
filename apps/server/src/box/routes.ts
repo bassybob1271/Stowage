@@ -256,7 +256,8 @@ export function boxRoutes(ctx: AppContext, box: BoxService) {
     '/shares',
     wrap(async (c) => {
       const rows = await ctx.db.orm.select().from(shares).where(eq(shares.mountId, `box-${me(c)}`));
-      return c.json({ shares: rows.map((r) => ({ token: r.token, path: r.path, expiresAt: r.expiresAt, downloads: r.downloads, url: `/s/${r.token}` })) });
+      // url: the share page (plays the file, with a Download button); fileUrl: the file itself
+      return c.json({ shares: rows.map((r) => ({ token: r.token, path: r.path, expiresAt: r.expiresAt, downloads: r.downloads, url: `/f/${r.token}`, fileUrl: `/s/${r.token}` })) });
     }),
   );
 
@@ -271,7 +272,7 @@ export function boxRoutes(ctx: AppContext, box: BoxService) {
       const token = randomBytes(18).toString('base64url');
       const expiresAt = new Date(Date.now() + days * 86_400_000).toISOString();
       await ctx.db.orm.insert(shares).values({ token, mountId: `box-${id}`, path: p, expiresAt, downloads: 0, createdAt: new Date().toISOString() });
-      return c.json({ token, url: `/s/${token}/${encodeURIComponent(st.name)}`, expiresAt }, 201);
+      return c.json({ token, url: `/f/${token}`, fileUrl: `/s/${token}/${encodeURIComponent(st.name)}`, expiresAt }, 201);
     }),
   );
 
@@ -309,5 +310,59 @@ export function shareRoute(ctx: AppContext, box: BoxService) {
       if (!r) await ctx.db.orm.update(shares).set({ downloads: s.downloads + 1 }).where(eq(shares.token, s.token));
     }
     return serveFile(c, a, st, { download: c.req.query('dl') === '1' });
+  };
+}
+
+
+const esc = (t: string) => t.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+const human = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(2)} GB`);
+
+/** Public share page: GET /f/:token. Plays a song or video (or shows a picture) from the share link, with a
+ *  Download button; any other file gets just the Download button. Opening the page is free; the plays and
+ *  downloads (/s/…) count against the owner's send allowance as before. */
+export function sharePageRoute(ctx: AppContext, box: BoxService, csp: string) {
+  return async (c: Context) => {
+    c.header('Content-Security-Policy', csp.replace("img-src 'self' data:", "img-src 'self' data:; media-src 'self'"));
+    c.header('Cache-Control', 'no-store');
+    c.header('X-Robots-Tag', 'noindex');
+    const shares = ctx.db.t.shares;
+    const [s] = await ctx.db.orm.select().from(shares).where(eq(shares.token, c.req.param('token') ?? ''));
+    const page = (title: string, body: string, status = 200) => c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>${esc(title)} · BazzyBox</title>
+<style>
+body{margin:0;min-height:100vh;background:#07070a;color:#f2f3f7;font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;flex-direction:column;align-items:center}
+header{width:100%;max-width:960px;padding:18px 20px;box-sizing:border-box;display:flex;align-items:center;gap:10px}
+header a{color:#f2f3f7;text-decoration:none;font-weight:800;letter-spacing:.02em}
+main{width:100%;max-width:960px;padding:0 20px 40px;box-sizing:border-box}
+.media{width:100%;border-radius:14px;background:#000;display:block}
+audio.media{background:transparent;margin:28px 0 8px}
+img.media{max-height:75vh;object-fit:contain}
+h1{font-size:22px;margin:18px 0 4px;word-break:break-word}
+.meta{color:#9aa0b4;font-size:13px}
+.btn{display:inline-block;margin-top:18px;padding:11px 22px;border-radius:999px;background:#3dcc7e;color:#06130b;font-weight:800;text-decoration:none}
+.card{margin-top:40px;padding:28px;border:1px solid #23232e;border-radius:16px;background:#111118;text-align:center}
+footer{margin-top:auto;padding:24px;color:#6b7086;font-size:12px}
+footer a{color:#9aa0b4}
+</style></head><body>
+<header><a href="/">BazzyBox</a></header>
+<main>${body}</main>
+<footer>Shared with <a href="/">BazzyBox</a>, file storage from Bazzy</footer>
+</body></html>`, status as 200);
+    if (!s || (s.expiresAt && Date.parse(s.expiresAt) < Date.now()))
+      return page('Link expired', '<div class="card"><h1>This link has expired</h1><p class="meta">Ask the person who sent it for a new one.</p></div>', 404);
+    const owner = accountIdOfMount(s.mountId);
+    const st = owner ? await box.mountFor(owner).adapter.stat(s.path) : null;
+    if (!st || st.isDir) return page('File removed', '<div class="card"><h1>This file was removed</h1></div>', 404);
+    const file = `/s/${s.token}/${encodeURIComponent(st.name)}`;
+    const mime = st.mime || '';
+    const player = mime.startsWith('video/') ? `<video class="media" src="${file}" controls playsinline preload="metadata"></video>`
+      : mime.startsWith('audio/') ? `<audio class="media" src="${file}" controls preload="metadata"></audio>`
+      : mime.startsWith('image/') ? `<img class="media" src="${file}" alt="">` : '';
+    const until = s.expiresAt ? ` · link works until ${new Date(s.expiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : '';
+    return page(st.name, `${player}
+<h1>${esc(st.name)}</h1>
+<div class="meta">${human(st.size)}${until}</div>
+<a class="btn" href="${file}?dl=1" download>Download</a>`);
   };
 }

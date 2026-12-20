@@ -112,7 +112,9 @@ export interface BoxShare {
   path: string;
   expiresAt: string | null;
   downloads: number;
+  /** the share page (plays the file, Download button) */
   url: string;
+  fileUrl?: string;
 }
 
 export interface PlaylistTrack {
@@ -173,7 +175,7 @@ export const api = {
     setPlan: (plan: BoxPlanId) => call<BoxSummary>('/api/box/plan', { method: 'POST', body: JSON.stringify({ plan }) }),
     buy: (pack: string) => call<BoxSummary | { checkoutUrl: string }>('/api/box/credits', { method: 'POST', body: JSON.stringify({ pack }) }),
     shares: () => call<{ shares: BoxShare[] }>('/api/box/shares'),
-    share: (path: string, days = 7) => call<{ url: string; expiresAt: string }>('/api/box/shares', { method: 'POST', body: JSON.stringify({ path, days }) }),
+    share: (path: string, days = 7) => call<{ url: string; fileUrl: string; expiresAt: string }>('/api/box/shares', { method: 'POST', body: JSON.stringify({ path, days }) }),
     unshare: (token: string) => call(`/api/box/shares/${enc(token)}`, { method: 'DELETE' }),
     playlists: {
       list: () => call<{ playlists: Playlist[] }>('/api/box/playlists'),

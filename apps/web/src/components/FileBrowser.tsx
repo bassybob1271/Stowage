@@ -14,6 +14,7 @@ import { confirmDialog, promptDialog, toast } from './Dialogs';
 import { FileIcon } from './FileIcon';
 import { Previewer } from './Previewer';
 import { PublishDialog, publishKind } from './PublishDialog';
+import { ShareDialog } from './ShareDialog';
 
 type SortKey = 'name' | 'size' | 'modifiedAt' | 'type';
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -55,6 +56,8 @@ const DRAG_TYPE = 'application/x-bazzybox-paths';
 
 export function FileBrowser({ mount, path, open, filter, sites }: { mount: MountInfo; path: string; open: string | null; filter: string; sites?: { tv?: string | null; music?: string | null } }) {
   const [publishing, setPublishing] = useState<FileStat | null>(null);
+  const [sharing, setSharing] = useState<FileStat | null>(null);   // the Share box
+  const canShare = /^box-[0-9a-f]{16}$/.test(mount.id);             // a member's own BazzyBox
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['list', mount.id, path], queryFn: () => api.listAll(mount.id, path) });
   const [view, setView] = useState<'list' | 'grid'>(() => local.get('view', 'list'));
@@ -234,18 +237,9 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
       const u = e.isDir ? location.origin + href(mount.id, e.path) : location.origin + href(mount.id, path, e.name);
       await navigator.clipboard.writeText(u).then(() => toast('Link copied'), () => toast(u));
     },
-    /** BazzyBox: a public link anyone can download, metered against the owner's send allowance. */
-    async shareLink(e: FileStat) {
-      try {
-        const { url, expiresAt } = await api.box.share(e.path, 7);
-        const full = location.origin + url;
-        await navigator.clipboard.writeText(full).then(
-          () => toast(`Share link copied. It works until ${new Date(expiresAt).toLocaleDateString()}.`),
-          () => toast(full),
-        );
-      } catch (err) {
-        toast((err as Error).message, 'error');
-      }
+    /** BazzyBox: the Share box (a page that plays the file, with a Download button). */
+    shareLink(e: FileStat) {
+      setSharing(e);
     },
     /** BazzyBox: a link where anyone can play the file and leave timed comments. */
     async reviewLink(e: FileStat) {
@@ -571,6 +565,7 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
           <div className="flex items-center gap-1 text-sm">
             <span className="text-muted mr-1">{sel.length} selected</span>
             <button className="btn btn-icon" title="Download" aria-label="Download selected" onClick={() => act.download(sel)}><Download size={17} /></button>
+            {canShare && sel.length === 1 && !sel[0]!.isDir && <button className="btn btn-icon" title="Share this file" aria-label="Share this file" onClick={() => setSharing(sel[0]!)}><Share2 size={17} /></button>}
             {isBox && <button className="btn btn-icon" title="Make a playlist of these" aria-label="Make a playlist of the selected files" onClick={() => void act.makePlaylist(sel)}><ListMusic size={17} /></button>}
             {!mount.readOnly && <button className="btn btn-icon" title="Move" aria-label="Move selected" onClick={() => void act.move(sel)}><MoveRight size={17} /></button>}
             {!mount.readOnly && <button className="btn btn-icon text-red-500" title="Delete" aria-label="Delete selected" onClick={() => void act.remove(sel)}><Trash2 size={17} /></button>}
@@ -770,7 +765,7 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
           )}
           {menuTarget && <button onClick={() => void act.copyLink(menuTarget)}><Link2 size={15} /> Copy link</button>}
           {menuTarget && !menuTarget.isDir && /^box-[0-9a-f]{16}$/.test(mount.id) && (
-            <button onClick={() => void act.shareLink(menuTarget)}><Share2 size={15} /> Create share link</button>
+            <button onClick={() => void act.shareLink(menuTarget)}><Share2 size={15} /> Share…</button>
           )}
           {menuTarget && !menuTarget.isDir && /^box-[0-9a-f]{16}$/.test(mount.id) && /^(audio|video)\//.test(menuTarget.mime) && (
             <button onClick={() => void act.reviewLink(menuTarget)}><MessageSquare size={15} /> Get review link</button>
@@ -786,6 +781,7 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
         </ContextMenu>
       )}
 
+      {sharing && <ShareDialog file={sharing} onClose={() => setSharing(null)} />}
       {publishing && sites && <PublishDialog file={publishing} sites={sites} onClose={() => setPublishing(null)} />}
 
       {openFile && (
@@ -799,6 +795,7 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
             setTimeout(() => pane.current?.focus({ preventScroll: true }));
           }}
           onSaved={() => void refresh()}
+          onShare={canShare ? (f) => setSharing(f) : undefined}
         />
       )}
       {open && q.isSuccess && !openFile && <MissingFile name={open} onClose={() => navigate(href(mount.id, path), true)} />}
