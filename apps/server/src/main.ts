@@ -4,6 +4,7 @@ import { openDb, indexListing } from './db/index.js';
 import { MountRegistry } from './mounts.js';
 import { createApp, createContext } from './app.js';
 import { log } from './log.js';
+import { startPlaybackSweep } from './playback.js';
 import type { FileStat } from '@stowage/shared';
 
 const cfg = loadConfig();
@@ -54,12 +55,16 @@ const importTimer =
   ctx.importer && cfg.IMPORT_INTERVAL_SEC > 0 ? setInterval(() => void ctx.importer!.tick().catch(() => {}), cfg.IMPORT_INTERVAL_SEC * 1000) : undefined;
 if (ctx.box) log.info('box.enabled', { mount: cfg.BOX_MOUNT, payments: cfg.STRIPE_SECRET_KEY ? 'stripe' : cfg.BOX_DEV_CREDITS ? 'dev' : 'none' });
 
+/** BazzyBox: playable copies of videos browsers can't play (MOV with PCM sound, HEVC 10-bit). */
+const playbackTimer = ctx.box && process.env.PLAYBACK_COPIES !== '0' ? startPlaybackSweep(ctx) : undefined;
+
 const reconcileTimer =
   cfg.RECONCILE_INTERVAL_SEC > 0 ? setInterval(() => void reconcile(), cfg.RECONCILE_INTERVAL_SEC * 1000) : undefined;
 
 async function shutdown(sig: string) {
   log.info('server.shutdown', { sig });
   clearInterval(sweep);
+  clearInterval(playbackTimer);
   if (reconcileTimer) clearInterval(reconcileTimer);
   if (meterTimer) clearInterval(meterTimer);
   if (importTimer) clearInterval(importTimer);

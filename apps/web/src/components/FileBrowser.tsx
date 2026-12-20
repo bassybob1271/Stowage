@@ -130,16 +130,20 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
         toast((e as Error).message, 'error');
       }
     },
-    async rename(e: FileStat) {
-      const name = await promptDialog({ title: 'Rename', value: e.name, confirm: 'Rename', selectStem: !e.isDir });
-      if (!name || name === e.name) return;
-      if (name.includes('/')) return toast('Names cannot contain “/”', 'error');
+    /** Returns the new name, or null if nothing changed. Playlists follow the renamed file. */
+    async rename(e: FileStat): Promise<string | null> {
+      const name = (await promptDialog({ title: 'Rename', value: e.name, confirm: 'Rename', selectStem: !e.isDir }))?.trim();
+      if (!name || name === e.name) return null;
+      if (name.includes('/')) { toast('Names cannot contain “/”', 'error'); return null; }
       try {
         await api.move(mount.id, e.path, parentOf(e.path) ? `${parentOf(e.path)}/${name}` : name);
         forgetPlace(mount.id, e.path);
+        setSelected(new Set([parentOf(e.path) ? `${parentOf(e.path)}/${name}` : name]));
         await refresh();
+        return name;
       } catch (err) {
         toast(err instanceof ApiError && err.status === 409 ? 'Something with that name already exists' : (err as Error).message, 'error');
+        return null;
       }
     },
     async move(items: FileStat[]) {
@@ -266,6 +270,24 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
   };
 
   // ---------- selection ----------
+  // Finder-style: clicking the name of the one file already selected renames it (a double-click still opens it)
+  const renameTimer = useRef<number | undefined>(undefined);
+  // With a mouse: first click selects, a second click renames, double-click opens. On a touch screen a tap
+  // still opens the file (rename there is the pencil button in the toolbar and the viewer).
+  function clickName(ev: RME, e: FileStat, i: number) {
+    ev.stopPropagation();
+    if (matchMedia('(pointer: coarse)').matches) return openEntry(e);
+    const onlyThis = selected.size === 1 && selected.has(e.path);
+    if (!onlyThis || mount.readOnly || ev.metaKey || ev.ctrlKey || ev.shiftKey) return clickRow(ev, i);
+    clearTimeout(renameTimer.current);
+    renameTimer.current = window.setTimeout(() => void act.rename(e), 450);
+  }
+  function dblName(ev: RME, e: FileStat) {
+    ev.stopPropagation();
+    clearTimeout(renameTimer.current);
+    openEntry(e);
+  }
+
   function clickRow(ev: RME, i: number) {
     const e = entries[i]!;
     setFocus(i);
@@ -565,6 +587,7 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
           <div className="flex items-center gap-1 text-sm">
             <span className="text-muted mr-1">{sel.length} selected</span>
             <button className="btn btn-icon" title="Download" aria-label="Download selected" onClick={() => act.download(sel)}><Download size={17} /></button>
+            {sel.length === 1 && !mount.readOnly && <button className="btn btn-icon" title="Rename" aria-label="Rename" onClick={() => void act.rename(sel[0]!)}><Pencil size={17} /></button>}
             {canShare && sel.length === 1 && !sel[0]!.isDir && <button className="btn btn-icon" title="Share this file" aria-label="Share this file" onClick={() => setSharing(sel[0]!)}><Share2 size={17} /></button>}
             {isBox && <button className="btn btn-icon" title="Make a playlist of these" aria-label="Make a playlist of the selected files" onClick={() => void act.makePlaylist(sel)}><ListMusic size={17} /></button>}
             {!mount.readOnly && <button className="btn btn-icon" title="Move" aria-label="Move selected" onClick={() => void act.move(sel)}><MoveRight size={17} /></button>}
@@ -682,7 +705,9 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
                         draggable={!mount.readOnly}
                         onDragStart={(ev) => startDrag(ev, e)}
                         onDragEnd={() => ((dragging.current = []), setDropTarget(null))}
-                        onClick={(ev) => { ev.stopPropagation(); openEntry(e); }}
+                        onClick={(ev) => !marqueeJustEnded() && clickName(ev, e, i)}
+                        onDoubleClick={(ev) => dblName(ev, e)}
+                        title={selected.size === 1 && selected.has(e.path) && !mount.readOnly ? 'Click to rename · double-click to open' : undefined}
                       >
                         <FileIcon entry={e} size={18} />
                         <span className="truncate">{e.name}</span>
@@ -796,6 +821,7 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
           }}
           onSaved={() => void refresh()}
           onShare={canShare ? (f) => setSharing(f) : undefined}
+          onRename={mount.readOnly ? undefined : async (f) => { const n = await act.rename(f); if (n) navigate(href(mount.id, path, n), true); }}
         />
       )}
       {open && q.isSuccess && !openFile && <MissingFile name={open} onClose={() => navigate(href(mount.id, path), true)} />}

@@ -6,6 +6,7 @@ import { normalizePath } from '@stowage/shared';
 import type { AppContext } from '../app.js';
 import { clientIp, logFailedLogin } from '../auth.js';
 import { parseRange, serveFile } from '../serve.js';
+import { servePlayable } from '../playback.js';
 import { log } from '../log.js';
 import { BoxError, accountIdOf, accountIdOfMount, userSub, type BoxService } from './service.js';
 import { PACKS, type PackId } from './pricing.js';
@@ -309,7 +310,7 @@ export function shareRoute(ctx: AppContext, box: BoxService) {
       }
       if (!r) await ctx.db.orm.update(shares).set({ downloads: s.downloads + 1 }).where(eq(shares.token, s.token));
     }
-    return serveFile(c, a, st, { download: c.req.query('dl') === '1' });
+    return servePlayable(c, ctx, a, st, { download: c.req.query('dl') === '1' });
   };
 }
 

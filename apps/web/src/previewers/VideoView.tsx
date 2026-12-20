@@ -101,7 +101,7 @@ export default function VideoView({ mount, file, url, siblings }: PreviewProps) 
             onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
             onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
             onDurationChange={(e) => setDuration(e.currentTarget.duration)}
-            onError={() => setErr('The browser could not play this video (codec not supported?). Try downloading it.')}
+            onError={() => setErr("This browser can't play this video's format yet. BazzyBox is making a playable copy: try again in a few minutes, or download it.")}
           >
             {tracks.map((t, i) => <track key={t.src} kind="subtitles" src={t.src} label={t.label} srcLang={t.lang} default={i === 0} />)}
           </video>
