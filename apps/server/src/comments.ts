@@ -10,7 +10,8 @@ import { clientIp } from './auth.js';
 import { accountIdOf, BoxError, type BoxService } from './box/service.js';
 import { pageShell, playableKind } from './box/playlists.js';
 import { SITE_CSP } from './box/site.js';
-import { parseRange, serveFile } from './serve.js';
+import { parseRange } from './serve.js';
+import { servePlayable } from './playback.js';
 import { reviewJs } from './review-js.js';
 
 /**
@@ -321,7 +322,7 @@ export function reviewPublicRoutes(ctx: AppContext, box: BoxService) {
         throw e;
       }
     }
-    return serveFile(c, a, st);
+    return servePlayable(c, ctx, a, st);
   });
 
   app.post('/r/:token/comments', async (c) => {

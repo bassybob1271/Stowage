@@ -28,7 +28,8 @@ import { z } from 'zod';
 import { mimeFor, normalizePath } from '@stowage/shared';
 import type { AppContext } from '../app.js';
 import type { Db } from '../db/index.js';
-import { parseRange, serveFile } from '../serve.js';
+import { parseRange } from '../serve.js';
+import { servePlayable } from '../playback.js';
 import { log } from '../log.js';
 import { BoxError, accountIdOf, type BoxService } from './service.js';
 import { BAZZY_HOME, SITE_CSP } from './site.js';
@@ -356,7 +357,7 @@ export function publicPlaylistRoutes(ctx: AppContext, box: BoxService) {
         throw e;
       }
     }
-    return serveFile(c, a, st);
+    return servePlayable(c, ctx, a, st);
   });
 
   return app;

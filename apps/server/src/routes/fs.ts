@@ -11,6 +11,7 @@ import { dropComments, moveComments } from '../comments.js';
 import { movePlaylistItems } from '../box/playlists.js';
 import { accountIdOfMount } from '../box/service.js';
 import { serveFile, isActiveContent, contentDisposition } from '../serve.js';
+import { playbackCopy, servePlayable } from '../playback.js';
 import { signToken } from '../crypto.js';
 import { thumbnail } from '../thumbs.js';
 import { log } from '../log.js';
@@ -107,10 +108,10 @@ export function fsRoutes(ctx: AppContext) {
     if (st.isDir) throw new HttpError(400, 'is a directory');
     // Direct transfer: let the browser fetch straight from the object store
     // (a different origin, so active content can't touch ours).
-    if (ctx.cfg.DIRECT_TRANSFER && a.presignGet && !isActiveContent(st.mime) && !c.req.header('range')) {
+    if (ctx.cfg.DIRECT_TRANSFER && a.presignGet && !isActiveContent(st.mime) && !c.req.header('range') && (download || !playbackCopy(ctx, st))) {
       return c.redirect(await a.presignGet(st.path, 300), 302);
     }
-    return serveFile(c, a, st, { download });
+    return servePlayable(c, ctx, a, st, { download });
   };
   app.on(['GET', 'HEAD'], '/:mount/raw', raw(false));
   /**
@@ -124,7 +125,7 @@ export function fsRoutes(ctx: AppContext) {
     const path = normalizePath(decodeURIComponent(rawPath.slice(rawPath.indexOf(prefix) + prefix.length)));
     const st = await a.stat(path);
     if (!st || st.isDir) throw new NotFoundError(path);
-    return serveFile(c, a, st);
+    return servePlayable(c, ctx, a, st);
   });
   app.on(['GET', 'HEAD'], '/:mount/download', raw(true));
 

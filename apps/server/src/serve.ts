@@ -82,3 +82,37 @@ export async function serveFile(
   const body = st.size === 0 ? null : await adapter.read(st.path);
   return new Response(body, { status: 200, headers });
 }
+
+/** Stream a file from this Mac's disk (playback copies) with Range support, same safe headers as serveFile. */
+export async function serveLocalFile(c: Context, file: string, name: string, etagValue: string): Promise<Response> {
+  const { stat } = await import('node:fs/promises');
+  const { createReadStream } = await import('node:fs');
+  const { Readable } = await import('node:stream');
+  const size = (await stat(file)).size;
+  const etag = `"${etagValue}"`;
+  const headers = new Headers({
+    'Content-Type': 'video/mp4',
+    'Accept-Ranges': 'bytes',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "sandbox; default-src 'none'; media-src 'self'",
+    'Cross-Origin-Resource-Policy': 'same-site',
+    'Cache-Control': 'private, no-cache',
+    'Content-Disposition': contentDisposition('inline', name),
+    ETag: etag,
+  });
+  if (c.req.header('if-none-match') === etag) return new Response(null, { status: 304, headers });
+  const range = c.req.header('if-range') && c.req.header('if-range') !== etag ? null : parseRange(c.req.header('range'), size);
+  if (range === 'unsatisfiable') {
+    headers.set('Content-Range', `bytes */${size}`);
+    return new Response(null, { status: 416, headers });
+  }
+  const isHead = c.req.method === 'HEAD';
+  const web = (s: number, e: number) => Readable.toWeb(createReadStream(file, { start: s, end: e })) as unknown as ReadableStream;
+  if (range) {
+    headers.set('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+    headers.set('Content-Length', String(range.end - range.start + 1));
+    return new Response(isHead ? null : web(range.start, range.end), { status: 206, headers });
+  }
+  headers.set('Content-Length', String(size));
+  return new Response(isHead || size === 0 ? null : web(0, size - 1), { status: 200, headers });
+}
