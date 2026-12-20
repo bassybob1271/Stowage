@@ -50,6 +50,11 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
     return () => removeEventListener('bazzybox:open-playlist', open);
   }, []);
   useEffect(() => setDrawer(false), [loc.mount, loc.path]);
+  // While a file is open in the viewer, the sidebar slides off to the left for a clean picture and slides
+  // back while the mouse is at the left edge (or over it).
+  const viewing = !!loc.open;
+  const [peek, setPeek] = useState(false);
+  useEffect(() => setPeek(false), [loc.open]);
 
   useEffect(
     () =>
@@ -164,8 +169,12 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
 
       <div className="flex-1 flex min-h-0">
         {drawer && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setDrawer(false)} />}
+        {viewing && <div className="hidden md:block fixed left-0 inset-y-0 w-3 z-40" onMouseEnter={() => setPeek(true)} aria-hidden="true" />}
         <aside
-          className={`${drawer ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed md:static z-40 inset-y-0 left-0 w-64 md:w-56 shrink-0 bg-panel border-r border-line flex flex-col transition-transform`}
+          onMouseLeave={() => viewing && setPeek(false)}
+          className={viewing
+            ? `${drawer || peek ? 'translate-x-0 shadow-2xl' : '-translate-x-full'} fixed z-40 inset-y-0 left-0 w-64 md:w-56 shrink-0 bg-panel border-r border-line flex flex-col transition-transform duration-200`
+            : `${drawer ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed md:static z-40 inset-y-0 left-0 w-64 md:w-56 shrink-0 bg-panel border-r border-line flex flex-col transition-transform`}
         >
           <div className="md:hidden flex justify-end p-2">
             <button className="btn btn-icon" onClick={() => setDrawer(false)} aria-label="Close sidebar">
