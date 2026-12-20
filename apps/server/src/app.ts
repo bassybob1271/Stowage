@@ -19,7 +19,7 @@ import { verifyToken } from './crypto.js';
 import { log } from './log.js';
 import type { Mount } from './mounts.js';
 import { BoxService, accountIdOf, accountIdOfMount, userMountId } from './box/service.js';
-import { boxPublicRoutes, boxRoutes, shareRoute } from './box/routes.js';
+import { boxPublicRoutes, boxRoutes, sharePageRoute, shareRoute } from './box/routes.js';
 import { SITE_CSP, siteHtml, siteJs } from './box/site.js';
 import { bazzyEnabled, bazzyRoutes, setMemberMarker, SSO_TRIED } from './box/bazzy.js';
 import { getCookie, setCookie } from 'hono/cookie';
@@ -183,6 +183,7 @@ export function createApp(ctx: AppContext) {
     app.route('/', publicPlaylistRoutes(ctx, ctx.box));
     app.route('/', reviewPublicRoutes(ctx, ctx.box));
     app.on(['GET', 'HEAD'], '/s/:token/:name?', shareRoute(ctx, ctx.box));
+    app.get('/f/:token', sharePageRoute(ctx, ctx.box, SITE_CSP));   // share page: plays the file, Download button
   }
 
   /** Token-authenticated, cookie-less content route (served from CONTENT_ORIGIN when configured). */

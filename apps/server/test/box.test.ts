@@ -184,8 +184,15 @@ describe('quota, plans and credits', () => {
 
 describe('share links', () => {
   it('serves a public link and counts the bytes against the owner', async () => {
-    const r = (await (await alice('/api/box/shares', { method: 'POST', headers: json, body: JSON.stringify({ path: 'song.wav', days: 3 }) })).json()) as { url: string };
-    const pub = await app.request(r.url);
+    const r = (await (await alice('/api/box/shares', { method: 'POST', headers: json, body: JSON.stringify({ path: 'song.wav', days: 3 }) })).json()) as { url: string; fileUrl: string };
+    // the share page plays the file and has a Download button; opening it costs nothing
+    const pageRes = await app.request(r.url);
+    expect(pageRes.status).toBe(200);
+    const html = await pageRes.text();
+    expect(html).toContain('song.wav');
+    expect(html).toContain(`${r.fileUrl}?dl=1`);
+    expect(html).toContain('<audio');
+    const pub = await app.request(r.fileUrl);
     expect(pub.status).toBe(200);
     expect(await pub.text()).toBe('RIFF1234');
     const me = (await (await alice('/api/box/me')).json()) as { usage: { sendBytes: number } };

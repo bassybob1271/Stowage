@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, type ComponentType, Component, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Download, ExternalLink, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, ExternalLink, Share2, X } from 'lucide-react';
 import type { FileStat, MountInfo } from '@stowage/shared';
 import { api, downloadUrl, fileUrl } from '../api';
 import { formatBytes } from '../lib/format';
@@ -47,8 +47,10 @@ export function InfoCard({ file, mount, note }: { file: FileStat; mount: MountIn
 }
 
 export function Previewer({
-  mount, files, current, onNavigate, onClose, onSaved,
+  mount, files, current, onNavigate, onClose, onSaved, onShare,
 }: {
+  /** BazzyBox: open the Share box for this file */
+  onShare?: (f: FileStat) => void;
   mount: MountInfo;
   files: FileStat[];
   current: FileStat;
@@ -101,6 +103,11 @@ export function Previewer({
         <button className="btn btn-icon hover:!bg-white/10" aria-label="Open in new tab" title="Open in new tab" onClick={async () => window.open((await api.link(mount.id, current.path)).url, '_blank', 'noopener')}>
           <ExternalLink size={18} />
         </button>
+        {onShare && (
+          <button className="btn hover:!bg-white/10 text-sm gap-1.5" aria-label="Share this file" title="Share this file" onClick={() => onShare(current)}>
+            <Share2 size={17} /> <span className="hidden sm:inline">Share</span>
+          </button>
+        )}
         <a className="btn btn-icon hover:!bg-white/10" aria-label="Download" title="Download" href={downloadUrl(mount.id, current.path)} download><Download size={18} /></a>
       </header>
       <div className="flex-1 min-h-0 relative">
