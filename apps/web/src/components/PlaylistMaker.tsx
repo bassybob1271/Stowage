@@ -21,7 +21,7 @@ const titleOf = (path: string) => {
 };
 
 /** Shrink a photo to at most 1200 px on the long side as JPEG, so covers upload fast and stay small. */
-async function prepareCover(file: File): Promise<Blob> {
+export async function prepareCover(file: File): Promise<Blob> {
   if (!file.type.startsWith('image/')) throw new Error('Choose a picture (JPEG, PNG, WebP or HEIC).');
   const bmp = await createImageBitmap(file).catch(() => {
     throw new Error('That picture format can’t be read here. Try a JPEG or PNG.');

@@ -785,7 +785,7 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
           {menuTarget && <button disabled={mount.readOnly} onClick={() => void act.rename(menuTarget)}><Pencil size={15} /> Rename <span className="ml-auto text-xs text-muted">F2</span></button>}
           {sel.length > 0 && <button disabled={mount.readOnly} onClick={() => void act.move(sel)}><MoveRight size={15} /> Move…</button>}
           {sel.length > 0 && isBox && <button onClick={() => void act.makePlaylist(sel)}><ListMusic size={15} /> Make playlist{sel.length > 1 ? ` (${sel.length})` : ''}</button>}
-          {menuTarget && isBox && sites && publishKind(menuTarget) && (sites.tv || sites.music) && (
+          {menuTarget && isBox && sites && publishKind(menuTarget) && (publishKind(menuTarget) === 'release' ? sites.music : sites.tv || sites.music) && (
             <button onClick={() => (setMenu(null), setPublishing(menuTarget))}><Rocket size={15} /> Publish…</button>
           )}
           {menuTarget && <button onClick={() => void act.copyLink(menuTarget)}><Link2 size={15} /> Copy link</button>}
@@ -807,7 +807,7 @@ export function FileBrowser({ mount, path, open, filter, sites }: { mount: Mount
       )}
 
       {sharing && <ShareDialog file={sharing} onClose={() => setSharing(null)} />}
-      {publishing && sites && <PublishDialog file={publishing} sites={sites} onClose={() => setPublishing(null)} />}
+      {publishing && sites && <PublishDialog file={publishing} mount={mount.id} sites={sites} onClose={() => setPublishing(null)} />}
 
       {openFile && (
         <Previewer
