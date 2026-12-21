@@ -1,21 +1,38 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Clapperboard, Mic2, Music, Rocket, X } from 'lucide-react';
 import type { FileStat } from '@stowage/shared';
-import { api } from '../api';
-import { musicStudioUrl } from './PlaylistMaker';
+import { api, rawUrl } from '../api';
+import { musicStudioUrl, prepareCover } from './PlaylistMaker';
 import { toast } from './Dialogs';
 
 /**
  * Publish: send one song or video from BazzyBox to where it's sold.
  *   songs  → Bazzy Music (the studio opens on "New release → From Mazzy", like Mazzy's "Send to Bazzy Music")
  *   videos → Bazzy TV, in Live Concerts (a recorded show) or Films
- * The file stays in BazzyBox. It's shared as a one-track Mazzy link, which the other site copies from.
+ *   a folder → a Bazzy Music release (single, EP or album): its songs in name order, its videos on the
+ *              artist page, and its cover picture (cover/folder/artwork.jpg, or the first picture) as artwork
+ * The files stay in BazzyBox. They're shared as a Mazzy link, which the other site copies from.
  */
 
 export type Destination = 'music' | 'live_concerts' | 'films';
 
-export const publishKind = (f: FileStat): 'audio' | 'video' | null =>
-  f.isDir ? null : f.mime.startsWith('audio/') ? 'audio' : /^video\/(mp4|x-m4v|webm|quicktime|ogg)$/.test(f.mime) ? 'video' : null;
+const isVideo = (f: FileStat) => /^video\/(mp4|x-m4v|webm|quicktime|ogg)$/.test(f.mime);
+export const publishKind = (f: FileStat): 'audio' | 'video' | 'release' | null =>
+  f.isDir ? 'release' : f.mime.startsWith('audio/') ? 'audio' : isVideo(f) ? 'video' : null;
+
+export type ReleaseKind = 'single' | 'ep' | 'album';
+export const releaseKindFor = (songs: number): ReleaseKind => (songs <= 3 ? 'single' : songs <= 6 ? 'ep' : 'album');
+const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+/** What a folder holds for a release: songs and videos in name order ("01 …", "02 …"), and its cover picture. */
+export function releaseFromFolder(entries: FileStat[]) {
+  const files = entries.filter((e) => !e.isDir && !e.name.startsWith('.')).sort((a, b) => natural.compare(a.name, b.name));
+  const songs = files.filter((e) => e.mime.startsWith('audio/'));
+  const videos = files.filter(isVideo);
+  const pics = files.filter((e) => /^image\/(jpeg|png|webp|heic|heif)$/.test(e.mime));
+  const cover = pics.find((e) => /^(cover|folder|artwork|front|album)\b/i.test(e.name)) ?? pics[0] ?? null;
+  return { songs, videos, cover };
+}
 
 /** Bazzy TV's publish page with the link, title and destination filled in. */
 export function tvPublishUrl(tvUrl: string, shareUrl: string, title: string, dest: 'live_concerts' | 'films') {
@@ -28,7 +45,13 @@ export function tvPublishUrl(tvUrl: string, shareUrl: string, title: string, des
 
 const stem = (name: string) => (name.lastIndexOf('.') > 0 ? name.slice(0, name.lastIndexOf('.')) : name);
 
-export function PublishDialog({ file, sites, onClose }: { file: FileStat; sites: { tv?: string | null; music?: string | null }; onClose: () => void }) {
+export function PublishDialog({ file, mount, sites, onClose }: { file: FileStat; mount: string; sites: { tv?: string | null; music?: string | null }; onClose: () => void }) {
+  return publishKind(file) === 'release'
+    ? <PublishRelease folder={file} mount={mount} musicUrl={sites.music} onClose={onClose} />
+    : <PublishFile file={file} sites={sites} onClose={onClose} />;
+}
+
+function PublishFile({ file, sites, onClose }: { file: FileStat; sites: { tv?: string | null; music?: string | null }; onClose: () => void }) {
   const kind = publishKind(file);
   const options: { id: Destination; label: string; sub: string; icon: typeof Music; url: string | null | undefined }[] =
     kind === 'audio'
@@ -120,6 +143,112 @@ export function PublishDialog({ file, sites, onClose }: { file: FileStat; sites:
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={busy || !title.trim() || !chosen.url}>
             <Rocket size={16} /> {busy ? 'Publishing…' : `Publish to ${dest === 'music' ? 'Bazzy Music' : 'Bazzy TV'}`}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** A folder → one Bazzy Music release with its songs, videos and artwork. */
+function PublishRelease({ folder, mount, musicUrl, onClose }: { folder: FileStat; mount: string; musicUrl?: string | null; onClose: () => void }) {
+  const [found, setFound] = useState<ReturnType<typeof releaseFromFolder> | null>(null);
+  const [err, setErr] = useState('');
+  const [title, setTitle] = useState(stem(folder.name));
+  const [rkind, setRkind] = useState<ReleaseKind>('album');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.listAll(mount, folder.path)
+      .then((entries) => { const r = releaseFromFolder(entries); setFound(r); setRkind(releaseKindFor(r.songs.length)); })
+      .catch((e) => setErr((e as Error).message));
+  }, [mount, folder.path]);
+
+  async function publish() {
+    if (!found || !musicUrl || !title.trim() || !found.songs.length) return;
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    setBusy(true);
+    try {
+      const p = await api.box.playlists.create(title.trim().slice(0, 120), [...found.songs, ...found.videos].map((f) => f.path));
+      if (found.cover) {
+        try {
+          const blob = await fetch(rawUrl(mount, found.cover.path), { credentials: 'same-origin' }).then((r) => r.blob());
+          await api.box.playlists.setCover(p.id, await prepareCover(new File([blob], found.cover.name, { type: found.cover.mime })));
+        } catch {
+          toast('Couldn’t use the cover picture; you can add artwork in Bazzy Music.', 'error');
+        }
+      }
+      const { url } = await api.box.playlists.share(p.id);
+      const u = new URL(musicStudioUrl(musicUrl, url, title.trim(), found.songs.length));
+      u.searchParams.set('kind', rkind);
+      if (tab) tab.location.href = u.toString();
+      else window.location.href = u.toString();
+      toast(`Opening Bazzy Music with “${title.trim()}”. The files stay in your BazzyBox.`);
+      onClose();
+    } catch (e) {
+      tab?.close();
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const n = found?.songs.length ?? 0;
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 px-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form role="dialog" aria-modal="true" aria-labelledby="pubr-title"
+            className="w-full max-w-md rounded-xl bg-panel border border-line p-5 shadow-2xl flex flex-col gap-4"
+            onKeyDown={(e) => e.key === 'Escape' && onClose()}
+            onSubmit={(e) => { e.preventDefault(); void publish(); }}>
+        <div className="flex items-center gap-2">
+          <Rocket size={18} className="text-[#ff3d5a]" />
+          <h2 id="pubr-title" className="font-semibold flex-1">Release “{folder.name}” on Bazzy Music</h2>
+          <button type="button" className="btn btn-icon" aria-label="Close" onClick={onClose}><X size={16} /></button>
+        </div>
+
+        {err ? <p className="text-sm text-red-400">{err}</p> : !found ? <p className="text-sm text-muted">Reading the folder…</p> : (
+          <>
+            <div className="flex gap-3 items-start">
+              {found.cover
+                ? <img src={rawUrl(mount, found.cover.path)} alt="" className="w-20 h-20 rounded-md object-cover border border-line shrink-0" />
+                : <div className="w-20 h-20 rounded-md border border-dashed border-line grid place-items-center text-[10px] text-muted shrink-0 text-center px-1">No cover picture</div>}
+              <ul className="text-sm flex flex-col gap-0.5 min-w-0">
+                <li><b>{n}</b> song{n === 1 ? '' : 's'}</li>
+                <li><b>{found.videos.length}</b> video{found.videos.length === 1 ? '' : 's'} <span className="text-muted">(on the artist page)</span></li>
+                <li className="text-muted truncate">Artwork: {found.cover ? found.cover.name : 'add it in Bazzy Music'}</li>
+              </ul>
+            </div>
+            {n > 0 && (
+              <ol className="text-xs text-muted max-h-32 overflow-y-auto list-decimal pl-5">
+                {found.songs.map((f) => <li key={f.path} className="truncate">{stem(f.name)}</li>)}
+              </ol>
+            )}
+            {n === 0 && <p className="text-sm text-amber-400">This folder has no songs. Videos alone go to Bazzy TV: publish each one from its menu.</p>}
+            {n > 60 && <p className="text-sm text-amber-400">A release holds up to 60 songs. Split the folder.</p>}
+          </>
+        )}
+
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-muted">Title</span>
+          <input className="input" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} autoFocus />
+        </label>
+        <div className="flex gap-2" role="radiogroup" aria-label="Release type">
+          {(['single', 'ep', 'album'] as const).map((k) => (
+            <button type="button" role="radio" aria-checked={rkind === k} key={k} onClick={() => setRkind(k)}
+                    className={`flex-1 rounded-lg border px-3 py-2 text-sm font-semibold ${rkind === k ? 'border-[#ff3d5a] bg-[#ff3d5a]/10' : 'border-line hover:border-muted'}`}>
+              {k === 'ep' ? 'EP' : k === 'single' ? 'Single' : 'Album'}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted">
+          Opens your Bazzy Music studio with a draft of this release, songs in the folder’s order (name them “01 …”, “02 …”).
+          You add credits, publishing and splits there before it goes out. The files stay here.
+        </p>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy || !found || n === 0 || n > 60 || !title.trim() || !musicUrl}>
+            <Rocket size={16} /> {busy ? 'Publishing…' : 'Publish to Bazzy Music'}
           </button>
         </div>
       </form>
