@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut, Menu, Search, Settings as SettingsIcon, Upload, X, Star, Clock, HardDrive, FolderUp, Wallet, ListMusic, CloudDownload, Tv, Radio, Video } from 'lucide-react';
+import { LogOut, Menu, Search, Settings as SettingsIcon, Upload, X, Star, Clock, HardDrive, FolderUp, Wallet, ListMusic, CloudDownload, Tv, Radio, Video, Mic } from 'lucide-react';
 import type { MountInfo } from '@stowage/shared';
 import { api } from '../api';
 import { href, navigate, useLocation } from '../lib/router';
@@ -15,6 +15,7 @@ import { Settings } from './Settings';
 import { Billing } from './Billing';
 import { PlaylistMaker } from './PlaylistMaker';
 import { ImportDialog } from './ImportDialog';
+import { Recorder } from './Recorder';
 
 /** `account` = signed in with a BazzyBox account (one private mount, plan & credits instead of mount settings). */
 export function Shell({ account = false, sites }: { account?: boolean; sites?: { tv: string | null; live: string | null; chat?: string | null; music?: string | null; about?: string | null; home?: string } }) {
@@ -28,6 +29,7 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
   const [importing, setImporting] = useState(() => account && new URLSearchParams(location.search).has('import'));
   const [playlistId, setPlaylistId] = useState<string | null>(null);
   const [playlists, setPlaylists] = useState(() => account && new URLSearchParams(location.search).has('playlists'));
+  const [recording, setRecording] = useState(() => account && new URLSearchParams(location.search).has('record'));
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
 
@@ -119,7 +121,7 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
           {sites?.chat && (
             <a
               href={sites.chat}
-              className="btn border-[#f5c842] text-[#f5c842] hover:bg-[#f5c842] hover:text-black"
+              className="btn hidden sm:inline-flex border-[#f5c842] text-[#f5c842] hover:bg-[#f5c842] hover:text-black"
               title="Bazzy Chat: video meetings with the same Bazzy account"
               aria-label="Bazzy Chat"
             >
@@ -136,6 +138,12 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
             >
               <ListMusic size={16} />
               <span className="hidden sm:inline">Mazzy</span>
+            </button>
+          )}
+          {account && (
+            <button className="btn border-[#ff3d5a] text-[#ff3d5a] hover:bg-[#ff3d5a] hover:text-white" disabled={!writable} onClick={() => setRecording(true)} title="Record a demo into a Mazzy playlist" aria-label="Record a demo">
+              <Mic size={16} />
+              <span className="hidden sm:inline">Record</span>
             </button>
           )}
           <button className="btn btn-primary" disabled={!writable} onClick={() => fileInput.current?.click()} title={writable ? 'Upload files' : 'Mount is read-only'}>
@@ -181,7 +189,7 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
               <X size={18} />
             </button>
           </div>
-          <Sidebar mounts={list} loading={mounts.isPending} active={loc.mount} onPlaylists={account ? () => (setDrawer(false), setPlaylists(true)) : undefined} sites={sites} />
+          <Sidebar mounts={list} loading={mounts.isPending} active={loc.mount} onPlaylists={account ? () => (setDrawer(false), setPlaylists(true)) : undefined} onRecord={account ? () => (setDrawer(false), setRecording(true)) : undefined} sites={sites} />
         </aside>
 
         <main className="flex-1 min-w-0 flex flex-col">
@@ -213,6 +221,15 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
           }}
         />
       )}
+      {recording && list[0] && !list[0].readOnly && (
+        <Recorder
+          mount={list[0].id}
+          onClose={() => {
+            setRecording(false);
+            if (location.search) history.replaceState(null, '', location.pathname);
+          }}
+        />
+      )}
       {importing && (
         <ImportDialog
           onClose={() => {
@@ -233,7 +250,7 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
   );
 }
 
-function Sidebar({ mounts, loading, active, onPlaylists, sites }: { mounts: MountInfo[]; loading: boolean; active: string | null; onPlaylists?: () => void; sites?: { tv: string | null; live: string | null; chat?: string | null; music?: string | null; about?: string | null; home?: string } }) {
+function Sidebar({ mounts, loading, active, onPlaylists, onRecord, sites }: { mounts: MountInfo[]; loading: boolean; active: string | null; onPlaylists?: () => void; onRecord?: () => void; sites?: { tv: string | null; live: string | null; chat?: string | null; music?: string | null; about?: string | null; home?: string } }) {
   const recent = useStore(recentStore);
   const starred = useStore(starredStore);
   const go = (mount: string, path: string, isDir: boolean, name: string) => {
@@ -249,6 +266,12 @@ function Sidebar({ mounts, loading, active, onPlaylists, sites }: { mounts: Moun
         >
           <ListMusic size={16} className="shrink-0" />
           <span className="flex-1">Mazzy</span>
+        </button>
+      )}
+      {onRecord && (
+        <button onClick={onRecord} className="-mt-2 flex items-center gap-2 px-3 py-2.5 rounded-lg border border-[#ff3d5a] text-[#ff3d5a] font-semibold text-left hover:bg-[#ff3d5a] hover:text-white">
+          <Mic size={16} className="shrink-0" />
+          <span className="flex-1">Record a demo</span>
         </button>
       )}
       <section>
