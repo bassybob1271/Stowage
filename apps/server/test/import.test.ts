@@ -75,6 +75,7 @@ dropboxHttp.fetch = async (url: string, init?: RequestInit) => {
     return Response.json({}, { status: 400 });
   }
   if (!auth.startsWith('Bearer at-')) return new Response('unauthorized', { status: 401 });
+  if (url === 'https://api.dropboxapi.com/2/users/get_current_account') return Response.json({ root_info: { '.tag': 'user', root_namespace_id: '1', home_namespace_id: '1' } });
   if (url === 'https://api.dropboxapi.com/2/files/list_folder' || url === 'https://api.dropboxapi.com/2/files/list_folder/continue') {
     const b = JSON.parse(init!.body as string) as { path?: string; recursive?: boolean; cursor?: string };
     const all = b.cursor ? pages.get(b.cursor)! : under(b.path ?? '', !!b.recursive);

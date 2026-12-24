@@ -71,6 +71,7 @@ const headerJson = (v: unknown) => JSON.stringify(v).replace(/[\u007f-￿]/g, (c
 /** A member's Dropbox, given their refresh token. Access tokens are fetched and refreshed as needed. */
 export class DropboxClient {
   private access?: { token: string; until: number };
+  private rootHeader?: Promise<Record<string, string>>;
 
   constructor(private readonly app: DropboxApp, private readonly refreshToken: string) {}
 
@@ -81,13 +82,44 @@ export class DropboxClient {
     return t.access_token;
   }
 
+  /**
+   * On a Dropbox team, the API starts in the member's own folder, so folders beside it (the team space)
+   * don't show up. Pointing requests at the account's root namespace lists everything the member sees
+   * on dropbox.com, with their own folder as one of the entries. Personal accounts need nothing extra.
+   */
+  private root(): Promise<Record<string, string>> {
+    this.rootHeader ??= this.findRoot().catch((e) => {
+      this.rootHeader = undefined; // try again on the next call
+      throw e;
+    });
+    return this.rootHeader;
+  }
+
+  private async findRoot(): Promise<Record<string, string>> {
+    const r = await dropboxHttp.fetch(`${API}/users/get_current_account`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${await this.token()}` },
+    });
+    if (r.status === 401) {
+      const why = await r.text().catch(() => '');
+      if (/missing_scope/.test(why)) return {}; // can't look it up: stay in the member's own folder
+      this.access = undefined;
+      throw new DropboxError(401, 'Dropbox sign-in expired. Try again, or disconnect and connect Dropbox again.');
+    }
+    if (!r.ok) throw new DropboxError(r.status, `Dropbox account lookup failed (${r.status})`);
+    const { root_info: i } = (await r.json()) as { root_info?: { root_namespace_id?: string; home_namespace_id?: string } };
+    if (!i?.root_namespace_id || i.root_namespace_id === i.home_namespace_id) return {};
+    return { 'dropbox-api-path-root': JSON.stringify({ '.tag': 'root', root: i.root_namespace_id }) };
+  }
+
   private async rpc<T>(endpoint: string, args: unknown): Promise<T> {
     const r = await dropboxHttp.fetch(`${API}${endpoint}`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${await this.token()}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${await this.token()}`, 'content-type': 'application/json', ...(await this.root()) },
       body: JSON.stringify(args),
     });
     if (r.status === 401) this.access = undefined;
+    if (r.status === 422) this.rootHeader = undefined; // the account's root moved (joined or left a team)
     if (!r.ok) throw new DropboxError(r.status, `Dropbox ${endpoint} failed (${r.status}): ${(await r.text()).slice(0, 200)}`);
     return (await r.json()) as T;
   }
@@ -138,9 +170,10 @@ export class DropboxClient {
   async download(idOrPath: string): Promise<ReadableStream<Uint8Array>> {
     const r = await dropboxHttp.fetch(`${CONTENT}/files/download`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${await this.token()}`, 'dropbox-api-arg': headerJson({ path: idOrPath }) },
+      headers: { authorization: `Bearer ${await this.token()}`, 'dropbox-api-arg': headerJson({ path: idOrPath }), ...(await this.root()) },
     });
     if (r.status === 401) this.access = undefined;
+    if (r.status === 422) this.rootHeader = undefined;
     if (!r.ok || !r.body) {
       const why = (await r.text().catch(() => '')).slice(0, 200);
       if (/missing_scope|files\.content\.read|not permitted to access this end/.test(why))
