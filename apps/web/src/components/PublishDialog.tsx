@@ -9,7 +9,8 @@ import { toast } from './Dialogs';
  * Publish: send one song or video from BazzyBox to where it's sold.
  *   songs  → Bazzy Music (the studio opens on "New release → From Mazzy", like Mazzy's "Send to Bazzy Music")
  *   videos → Bazzy TV, in Live Concerts (a recorded show) or Films
- *   a folder → a Bazzy Music release (single, EP or album): its songs in name order, its videos on the
+ *   a folder of videos → one show on Bazzy TV, cut up by song (its videos in name order; single-camera ISOs left out)
+ *   a folder with songs → a Bazzy Music release (single, EP or album): its songs in name order, its videos on the
  *              artist page, and its cover picture (cover/folder/artwork.jpg, or the first picture) as artwork
  * The files stay in BazzyBox. They're shared as a Mazzy link, which the other site copies from.
  */
@@ -34,12 +35,17 @@ export function releaseFromFolder(entries: FileStat[]) {
   return { songs, videos, cover };
 }
 
+/** A single camera's unedited recording ("CAM 3 ISO.mp4", "Show CAM 2 01.mp4"): never part of a published show. */
+export const isIso = (name: string) => /(?<![a-z])(?:isos?(?![a-z])|cam(?:era)?[ _\-.]*\d)/i.test(name);
+export const MAX_SHOW_SONGS = 60;
+
 /** Bazzy TV's publish page with the link, title and destination filled in. */
-export function tvPublishUrl(tvUrl: string, shareUrl: string, title: string, dest: 'live_concerts' | 'films') {
+export function tvPublishUrl(tvUrl: string, shareUrl: string, title: string, dest: 'live_concerts' | 'films', set = false) {
   const u = new URL('/filmmaker/upload', tvUrl);
   u.searchParams.set('box', shareUrl);
   if (title) u.searchParams.set('title', title);
   u.searchParams.set('dest', dest);
+  if (set) u.searchParams.set('set', '1'); // a folder: a show cut up by song, named after the folder
   return u.toString();
 }
 
@@ -47,7 +53,7 @@ const stem = (name: string) => (name.lastIndexOf('.') > 0 ? name.slice(0, name.l
 
 export function PublishDialog({ file, mount, sites, onClose }: { file: FileStat; mount: string; sites: { tv?: string | null; music?: string | null }; onClose: () => void }) {
   return publishKind(file) === 'release'
-    ? <PublishRelease folder={file} mount={mount} musicUrl={sites.music} onClose={onClose} />
+    ? <PublishFolder folder={file} mount={mount} sites={sites} onClose={onClose} />
     : <PublishFile file={file} sites={sites} onClose={onClose} />;
 }
 
@@ -150,19 +156,89 @@ function PublishFile({ file, sites, onClose }: { file: FileStat; sites: { tv?: s
   );
 }
 
-/** A folder → one Bazzy Music release with its songs, videos and artwork. */
-function PublishRelease({ folder, mount, musicUrl, onClose }: { folder: FileStat; mount: string; musicUrl?: string | null; onClose: () => void }) {
-  const [found, setFound] = useState<ReturnType<typeof releaseFromFolder> | null>(null);
+type FolderContents = ReturnType<typeof releaseFromFolder>;
+
+/** A folder: with only videos it's a show for Bazzy TV; with songs it's a release for Bazzy Music. */
+function PublishFolder({ folder, mount, sites, onClose }: { folder: FileStat; mount: string; sites: { tv?: string | null; music?: string | null }; onClose: () => void }) {
+  const [found, setFound] = useState<FolderContents | null>(null);
   const [err, setErr] = useState('');
+  useEffect(() => {
+    api.listAll(mount, folder.path).then((entries) => setFound(releaseFromFolder(entries))).catch((e) => setErr((e as Error).message));
+  }, [mount, folder.path]);
+  return found && found.videos.length > 0 && found.songs.length === 0 && sites.tv
+    ? <PublishShow folder={folder} found={found} tvUrl={sites.tv} onClose={onClose} />
+    : <PublishRelease folder={folder} mount={mount} found={found} err={err} musicUrl={sites.music} onClose={onClose} />;
+}
+
+/** A folder of videos → one show on Bazzy TV and Bazzy Live, with a track list. */
+function PublishShow({ folder, found, tvUrl, onClose }: { folder: FileStat; found: FolderContents; tvUrl: string; onClose: () => void }) {
+  const finals = found.videos.filter((v) => !isIso(v.name));
+  const isos = found.videos.length - finals.length;
+  const [busy, setBusy] = useState(false);
+
+  async function publish() {
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    setBusy(true);
+    try {
+      const p = await api.box.playlists.create(`Published · ${folder.name}`.slice(0, 120), finals.map((f) => f.path));
+      const { url } = await api.box.playlists.share(p.id);
+      const target = tvPublishUrl(tvUrl, url, folder.name, 'live_concerts', true);
+      if (tab) tab.location.href = target;
+      else window.location.href = target;
+      toast(`Opening Bazzy TV with “${folder.name}”. The files stay in your BazzyBox.`);
+      onClose();
+    } catch (e) {
+      tab?.close();
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 px-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form role="dialog" aria-modal="true" aria-labelledby="pubs-title"
+            className="w-full max-w-md rounded-xl bg-panel border border-line p-5 shadow-2xl flex flex-col gap-4"
+            onKeyDown={(e) => e.key === 'Escape' && onClose()}
+            onSubmit={(e) => { e.preventDefault(); void publish(); }}>
+        <div className="flex items-center gap-2">
+          <Mic2 size={18} className="text-[#ff3d5a]" />
+          <h2 id="pubs-title" className="font-semibold flex-1">Publish “{folder.name}” as a show</h2>
+          <button type="button" className="btn btn-icon" aria-label="Close" onClick={onClose}><X size={16} /></button>
+        </div>
+        <p className="text-sm"><b>{finals.length}</b> song{finals.length === 1 ? '' : 's'}, one card and one ticket on Bazzy TV and Bazzy Live.</p>
+        {finals.length > 0 && (
+          <ol className="text-xs text-muted max-h-48 overflow-y-auto list-decimal pl-6">
+            {finals.map((f) => <li key={f.path} className="truncate">{stem(f.name)}</li>)}
+          </ol>
+        )}
+        {isos > 0 && <p className="text-sm text-amber-400">{isos} single-camera ISO{isos === 1 ? '' : 's'} left out.</p>}
+        {finals.length > MAX_SHOW_SONGS && <p className="text-sm text-amber-400">A show holds up to {MAX_SHOW_SONGS} songs. Split the folder.</p>}
+        <p className="text-xs text-muted">
+          Songs go in the folder’s order (name them “01 …”, “02 …”). You check names, order, date and price on Bazzy TV next.
+          The files stay here. This makes a share link for them under Playlists; keep it until the show is ready.
+        </p>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" autoFocus disabled={busy || finals.length === 0 || finals.length > MAX_SHOW_SONGS}>
+            <Rocket size={16} /> {busy ? 'Publishing…' : 'Publish to Bazzy TV'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** A folder → one Bazzy Music release with its songs, videos and artwork. */
+function PublishRelease({ folder, mount, found, err, musicUrl, onClose }: { folder: FileStat; mount: string; found: FolderContents | null; err: string; musicUrl?: string | null; onClose: () => void }) {
   const [title, setTitle] = useState(stem(folder.name));
   const [rkind, setRkind] = useState<ReleaseKind>('album');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.listAll(mount, folder.path)
-      .then((entries) => { const r = releaseFromFolder(entries); setFound(r); setRkind(releaseKindFor(r.songs.length)); })
-      .catch((e) => setErr((e as Error).message));
-  }, [mount, folder.path]);
+    if (found) setRkind(releaseKindFor(found.songs.length));
+  }, [found]);
 
   async function publish() {
     if (!found || !musicUrl || !title.trim() || !found.songs.length) return;
@@ -203,7 +279,7 @@ function PublishRelease({ folder, mount, musicUrl, onClose }: { folder: FileStat
             onSubmit={(e) => { e.preventDefault(); void publish(); }}>
         <div className="flex items-center gap-2">
           <Rocket size={18} className="text-[#ff3d5a]" />
-          <h2 id="pubr-title" className="font-semibold flex-1">Release “{folder.name}” on Bazzy Music</h2>
+          <h2 id="pubr-title" className="font-semibold flex-1">{found ? `Release “${folder.name}” on Bazzy Music` : `Publish “${folder.name}”`}</h2>
           <button type="button" className="btn btn-icon" aria-label="Close" onClick={onClose}><X size={16} /></button>
         </div>
 
@@ -224,7 +300,7 @@ function PublishRelease({ folder, mount, musicUrl, onClose }: { folder: FileStat
                 {found.songs.map((f) => <li key={f.path} className="truncate">{stem(f.name)}</li>)}
               </ol>
             )}
-            {n === 0 && <p className="text-sm text-amber-400">This folder has no songs. Videos alone go to Bazzy TV: publish each one from its menu.</p>}
+            {n === 0 && <p className="text-sm text-amber-400">This folder has no songs or videos directly inside it.</p>}
             {n > 60 && <p className="text-sm text-amber-400">A release holds up to 60 songs. Split the folder.</p>}
           </>
         )}
