@@ -6,6 +6,7 @@
  *   GET /api/auth/bazzy/callback   → swap the code (server to server), read /oauth/userinfo,
  *                                    link or create the BazzyBox account, start a session, go to "/"
  */
+import { isClosed } from './regions.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -123,7 +124,7 @@ export function bazzyRoutes(ctx: AppContext, box: BoxService) {
       const info = (await me.json()) as { sub?: string; email?: string; email_verified?: boolean };
       if (!info.sub) return back(c, 'Bazzy TV sign-in failed. Try again.');
 
-      const account = await box.signInWithBazzy({ sub: String(info.sub), email: info.email, emailVerified: info.email_verified === true });
+      const account = await box.signInWithBazzy({ sub: String(info.sub), email: info.email, emailVerified: info.email_verified === true }, !isClosed(c, cfg.CLOSED_COUNTRIES));
       deleteCookie(c, COOKIE, { path: '/api/auth/bazzy' });
       await ctx.sessions.issue(c, userSub(account.id));
       setMemberMarker(c, cfg, true);

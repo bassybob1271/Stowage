@@ -1,3 +1,4 @@
+import { NOT_OPEN } from './regions.js';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -112,7 +113,7 @@ export class BoxService {
    * password: they sign in through Bazzy TV). An unverified email that matches an existing account
    * is refused, so nobody can claim someone else's files by registering their address on Bazzy TV.
    */
-  async signInWithBazzy(u: { sub: string; email?: string; emailVerified?: boolean }): Promise<Account> {
+  async signInWithBazzy(u: { sub: string; email?: string; emailVerified?: boolean }, canJoin = true): Promise<Account> {
     const links = this.db.t.accountLinks;
     const linkId = `bazzy:${u.sub}`;
     const [link] = await this.db.orm.select().from(links).where(eq(links.id, linkId));
@@ -129,6 +130,7 @@ export class BoxService {
       }
       account = existing as Account;
     } else {
+      if (!canJoin) throw new BoxError(451, NOT_OPEN, 'country_closed');
       account = await this.createAccount(email, randomBytes(32).toString('base64url'));
     }
     await this.db.orm.insert(links).values({ id: linkId, provider: 'bazzy', subject: u.sub, accountId: account.id, createdAt: new Date(this.now()).toISOString() });

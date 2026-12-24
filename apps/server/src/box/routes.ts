@@ -10,6 +10,7 @@ import { servePlayable } from '../playback.js';
 import { log } from '../log.js';
 import { BoxError, accountIdOf, accountIdOfMount, userSub, type BoxService } from './service.js';
 import { PACKS, type PackId } from './pricing.js';
+import { openHere } from './regions.js';
 import { createCheckout, verifyWebhook } from './stripe.js';
 import { setMemberMarker } from './bazzy.js';
 import { authorizeUrl, DropboxError, exchangeCode, newVerifier } from './dropbox.js';
@@ -52,6 +53,7 @@ export function boxPublicRoutes(ctx: AppContext, box: BoxService) {
   app.post(
     '/auth/box/signup',
     gated(async (c, b) => {
+      openHere(c, ctx.cfg.CLOSED_COUNTRIES);
       const a = await box.signup(b.email, b.password);
       await ctx.sessions.issue(c, userSub(a.id));
       return c.json({ ok: true }, 201);
@@ -235,6 +237,7 @@ export function boxRoutes(ctx: AppContext, box: BoxService) {
     '/credits',
     wrap(async (c) => {
       const id = me(c);
+      openHere(c, ctx.cfg.CLOSED_COUNTRIES);
       const { pack } = packSchema.parse(await c.req.json());
       if (ctx.cfg.STRIPE_SECRET_KEY) {
         const a = await box.get(id);
