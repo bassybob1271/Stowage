@@ -35,8 +35,8 @@ export function releaseFromFolder(entries: FileStat[]) {
   return { songs, videos, cover };
 }
 
-/** A single camera's unedited recording ("CAM 3 ISO.mp4"): never part of a published show. */
-export const isIso = (name: string) => /(?<![a-z])isos?(?![a-z])/i.test(name);
+/** A single camera's unedited recording ("CAM 3 ISO.mp4", "Show CAM 2 01.mp4"): never part of a published show. */
+export const isIso = (name: string) => /(?<![a-z])(?:isos?(?![a-z])|cam(?:era)?[ _\-.]*\d)/i.test(name);
 export const MAX_SHOW_SONGS = 60;
 
 /** Bazzy TV's publish page with the link, title and destination filled in. */

@@ -39,7 +39,7 @@ describe('a folder of videos', () => {
     const u = new URL(tvPublishUrl('https://video.bazzy.tv', 'https://box.bazzy.tv/p/abc', 'Big Yuki - 2026-05-02', 'live_concerts', true));
     expect(u.searchParams.get('set')).toBe('1');
     expect(u.searchParams.get('title')).toBe('Big Yuki - 2026-05-02');
-    for (const n of ['CAM 3 ISO.mp4', 'show_iso2.mov', 'Isos.mp4']) expect(isIso(n)).toBe(true);
-    for (const n of ['Isolation.mp4', 'Paradiso.mp4', 'LEW edit colored.mp4']) expect(isIso(n)).toBe(false);
+    for (const n of ['CAM 3 ISO.mp4', 'show_iso2.mov', 'Isos.mp4', '9_25ShowGH CAM 2 01.mp4']) expect(isIso(n)).toBe(true);
+    for (const n of ['Isolation.mp4', 'Paradiso.mp4', 'LEW edit colored.mp4', '9_25ShowGH 01.mp4', 'Camera Shy.mp4']) expect(isIso(n)).toBe(false);
   });
 });
