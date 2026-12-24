@@ -64,6 +64,8 @@ const schema = z.object({
   BAZZY_AUTH_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)),
   BAZZY_CLIENT_ID: z.string().default('bazzybox'),
   BAZZY_CLIENT_SECRET: z.string().optional().or(z.literal('').transform(() => undefined)),
+  /** Where new accounts and buying credits are off (box/regions.ts). "EU" covers all its countries. Empty: open everywhere. */
+  CLOSED_COUNTRIES: z.string().default('EU,UK'),
   /** Grant credits without payment (local testing only; refused in production). */
   BOX_DEV_CREDITS: bool.default('false'),
   STRIPE_SECRET_KEY: z.string().optional().or(z.literal('').transform(() => undefined)),

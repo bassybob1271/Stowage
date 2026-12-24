@@ -103,6 +103,17 @@ describe('accounts and isolation', () => {
     expect(ok.status).toBe(200);
   });
 
+  it('takes no new accounts or credit purchases from the EU or UK yet; members keep access', async () => {
+    const from = (country: string, email: string) =>
+      app.request('/api/auth/box/signup', { method: 'POST', headers: { ...json, 'cf-ipcountry': country }, body: JSON.stringify({ email, password: 'correct horse battery' }) });
+    for (const country of ['FR', 'GB', 'NO', 'de']) expect((await from(country, 'eu@example.com')).status).toBe(451);
+    expect((await from('CA', 'ca@example.com')).status).toBe(201);
+    const login = await app.request('/api/auth/box/login', { method: 'POST', headers: { ...json, 'cf-ipcountry': 'FR' }, body: JSON.stringify({ email: 'alice@example.com', password: 'correct horse battery' }) });
+    expect(login.status).toBe(200);
+    expect((await alice('/api/box/credits', { method: 'POST', headers: { ...json, 'cf-ipcountry': 'FR' }, body: JSON.stringify({ pack: 'p10' }) })).status).toBe(451);
+    await expect(ctx.box!.signInWithBazzy({ sub: 'eu1', email: 'eu1@example.com', emailVerified: true }, false)).rejects.toThrow(/isn’t open/);
+  });
+
   it('shows each user only their own mount', async () => {
     const a = (await (await alice('/api/mounts')).json()) as { mounts: { id: string; label: string }[] };
     expect(a.mounts).toHaveLength(1);
