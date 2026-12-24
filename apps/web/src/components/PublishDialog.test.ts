@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileStat } from '@stowage/shared';
-import { publishKind, releaseFromFolder, releaseKindFor, tvPublishUrl } from './PublishDialog';
+import { isIso, publishKind, releaseFromFolder, releaseKindFor, tvPublishUrl } from './PublishDialog';
 
 const f = (name: string, mime: string, isDir = false) => ({ path: name, name, size: 1, mime, modifiedAt: '', isDir }) as FileStat;
 
@@ -31,5 +31,15 @@ describe('Publish', () => {
   });
   it('picks single, EP or album by song count', () => {
     expect([1, 3, 4, 6, 7].map(releaseKindFor)).toEqual(['single', 'single', 'ep', 'ep', 'album']);
+  });
+});
+
+describe('a folder of videos', () => {
+  it('opens Bazzy TV as a set and leaves single-camera ISOs out', () => {
+    const u = new URL(tvPublishUrl('https://video.bazzy.tv', 'https://box.bazzy.tv/p/abc', 'Big Yuki - 2026-05-02', 'live_concerts', true));
+    expect(u.searchParams.get('set')).toBe('1');
+    expect(u.searchParams.get('title')).toBe('Big Yuki - 2026-05-02');
+    for (const n of ['CAM 3 ISO.mp4', 'show_iso2.mov', 'Isos.mp4']) expect(isIso(n)).toBe(true);
+    for (const n of ['Isolation.mp4', 'Paradiso.mp4', 'LEW edit colored.mp4']) expect(isIso(n)).toBe(false);
   });
 });
