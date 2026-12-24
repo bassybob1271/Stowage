@@ -78,6 +78,10 @@ const schema = z.object({
   /** Files copied at once across all imports, and how often the import worker looks for work. */
   IMPORT_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
   IMPORT_INTERVAL_SEC: z.coerce.number().int().nonnegative().default(5),
+  /** Encrypted database backups (backup.ts): how often (0 = off), a second folder for them such as a NAS, and how many days to keep. */
+  BACKUP_INTERVAL_SEC: z.coerce.number().int().nonnegative().default(21600),
+  BACKUP_DIR: z.string().optional().or(z.literal('').transform(() => undefined)),
+  BACKUP_KEEP_DAYS: z.coerce.number().int().min(1).default(30),
   /** How often the storage meter and plan renewals run. */
   BOX_METER_INTERVAL_SEC: z.coerce.number().int().nonnegative().default(3600),
 });

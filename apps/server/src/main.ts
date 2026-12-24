@@ -4,6 +4,7 @@ import { openDb, indexListing } from './db/index.js';
 import { MountRegistry } from './mounts.js';
 import { createApp, createContext } from './app.js';
 import { log } from './log.js';
+import { Backups } from './backup.js';
 import { startPlaybackSweep } from './playback.js';
 import type { FileStat } from '@stowage/shared';
 
@@ -58,6 +59,15 @@ if (ctx.box) log.info('box.enabled', { mount: cfg.BOX_MOUNT, payments: cfg.STRIP
 /** BazzyBox: playable copies of videos browsers can't play (MOV with PCM sound, HEVC 10-bit). */
 const playbackTimer = ctx.box && process.env.PLAYBACK_COPIES !== '0' ? startPlaybackSweep(ctx) : undefined;
 
+/** BazzyBox: encrypted database backups to the bucket, this machine and BACKUP_DIR. */
+const backups = ctx.box ? new Backups(cfg, mounts.get(cfg.BOX_MOUNT)?.adapter ?? null) : undefined;
+const backUp = () => void backups!.runIfDue(cfg.BACKUP_INTERVAL_SEC).catch((e: Error) => log.error('backup.failed', { error: e.message }));
+let backupTimer: NodeJS.Timeout | undefined;
+if (backups?.supported && cfg.BACKUP_INTERVAL_SEC > 0) {
+  setTimeout(backUp, 60_000).unref();
+  backupTimer = setInterval(backUp, Math.min(cfg.BACKUP_INTERVAL_SEC, 900) * 1000);
+}
+
 const reconcileTimer =
   cfg.RECONCILE_INTERVAL_SEC > 0 ? setInterval(() => void reconcile(), cfg.RECONCILE_INTERVAL_SEC * 1000) : undefined;
 
@@ -65,6 +75,7 @@ async function shutdown(sig: string) {
   log.info('server.shutdown', { sig });
   clearInterval(sweep);
   clearInterval(playbackTimer);
+  clearInterval(backupTimer);
   if (reconcileTimer) clearInterval(reconcileTimer);
   if (meterTimer) clearInterval(meterTimer);
   if (importTimer) clearInterval(importTimer);
