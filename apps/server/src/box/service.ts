@@ -16,6 +16,7 @@ import {
   PERIOD_DAYS,
   PACKS,
   allowedBytes,
+  cheaperPlan,
   dailyOverageMc,
   plans,
   proratedRefundMc,
@@ -330,6 +331,17 @@ export class BoxService {
 
   // ---------- plans ----------
 
+  /**
+   * Extra storage since the last daily count, by the hour, so switching plans can't skip it.
+   * Pay as you go never charges more than the wallet holds: an empty wallet pauses uploads, it doesn't run up a debt.
+   */
+  private owedStorageMc(a: Account, balMc: number, now: number) {
+    const plan = this.plan(a);
+    if (this.isHouse(a)) return 0;
+    const owed = Math.ceil((dailyOverageMc(plan, a.usedBytes - plan.includedBytes) * Math.max(0, now - (a.meteredAt ?? now))) / DAY_MS);
+    return plan.id === 'payg' ? Math.min(owed, Math.max(0, Math.floor(balMc))) : owed;
+  }
+
   /** Switch plans immediately. Upgrades are paid from the wallet; downgrades refund unused days to it. */
   async changePlan(id: string, to: PlanId) {
     const a = await this.get(id);
@@ -340,21 +352,26 @@ export class BoxService {
     const current = this.plan(a);
     // Unused days of the current paid plan always go back to the wallet, whichever way the switch goes.
     const refund = a.plan === 'free' ? 0 : proratedRefundMc(current, a.periodStart ?? now, a.periodEnd ?? now, now);
+    const bal = await this.walletMcOf(a);
+    const owed = this.owedStorageMc(a, bal, now);
+    const payOwed = async () => void (owed > 0 && (await this.ledger(id, -owed, 'storage', `${fmtBytes(a.usedBytes - current.includedBytes)} extra storage up to the switch`)));
     const refundNote = () => `Unused ${current.label} days returned (${fmtDays(a.periodEnd! - now)})`;
     if (to === 'free') {
       if (refund > 0) await this.ledger(id, refund, 'refund', refundNote());
-      await this.db.orm.update(t).set({ plan: 'free', periodStart: null, periodEnd: null }).where(eq(t.id, id));
+      await payOwed();
+      await this.db.orm.update(t).set({ plan: 'free', periodStart: null, periodEnd: null, meteredAt: now }).where(eq(t.id, id));
       log.info('box.downgrade', { account: id, refundMc: refund });
     } else {
       const price = target.priceCredits * 1000;
-      const bal = await this.walletMcOf(a);
       // Check before touching the ledger, so a failed switch leaves the old plan and wallet as they were.
-      if (bal + refund < price) {
-        throw new BoxError(402, `${target.label} costs ${target.priceCredits} credits; your wallet has ${Math.floor((bal + refund) / 1000)}${refund > 0 ? ' counting unused days' : ''}.`, 'wallet');
+      if (price > 0 && bal + refund - owed < price) {
+        throw new BoxError(402, `${target.label} costs ${target.priceCredits} credits; your wallet has ${Math.floor((bal + refund - owed) / 1000)}${refund > 0 ? ' counting unused days' : ''}.`, 'wallet');
       }
       if (refund > 0) await this.ledger(id, refund, 'refund', refundNote());
-      await this.ledger(id, -price, 'plan', `${target.label}, 30 days`);
-      await this.db.orm.update(t).set({ plan: to, periodStart: now, periodEnd: now + PERIOD_MS, meteredAt: now }).where(eq(t.id, id));
+      await payOwed();
+      if (price > 0) await this.ledger(id, -price, 'plan', `${target.label}, 30 days`);
+      // Pay as you go has no period: nothing to renew, and nothing to refund.
+      await this.db.orm.update(t).set({ plan: to, periodStart: price > 0 ? now : null, periodEnd: price > 0 ? now + PERIOD_MS : null, meteredAt: now }).where(eq(t.id, id));
       log.info('box.upgrade', { account: id, plan: to });
     }
     return this.get(id);
@@ -387,8 +404,11 @@ export class BoxService {
     if (days >= 1) {
       const used = await this.refreshUsage(id);
       const plan = this.plan(a);
-      const charge = this.isHouse(a) ? 0 : dailyOverageMc(plan, used - plan.includedBytes) * days;
-      if (charge > 0) await this.ledger(id, -charge, 'storage', `${fmtBytes(used - plan.includedBytes)} extra storage × ${days} day${days > 1 ? 's' : ''}`);
+      const full = this.isHouse(a) ? 0 : dailyOverageMc(plan, used - plan.includedBytes) * days;
+      // Pay as you go stops at an empty wallet: uploads pause, files stay, and no debt builds up.
+      const charge = full > 0 && plan.id === 'payg' ? Math.min(full, Math.max(0, Math.floor(await this.walletMcOf(a)))) : full;
+      if (charge > 0)
+        await this.ledger(id, -charge, 'storage', `${fmtBytes(used - plan.includedBytes)} ${plan.id === 'payg' ? 'stored' : 'extra storage'} × ${days} day${days > 1 ? 's' : ''}${charge < full ? '. Wallet empty: uploads paused, files safe' : ''}`);
       await this.db.orm.update(t).set({ meteredAt: since + days * DAY_MS }).where(eq(t.id, id));
     }
     // Reset the monthly send allowance.
@@ -426,6 +446,7 @@ export class BoxService {
       plan: { id: plan.id, label: plan.label, priceCredits: plan.priceCredits, includedBytes: plan.includedBytes, periodEnd: a.periodEnd, overageCreditsPerTbMonth: plan.overageCreditsPerTbMonth },
       usage: { usedBytes: a.usedBytes, allowedBytes: allowedBytes(plan, bal), measuredAt: a.usageAt, sendBytes: a.sendBytes, sendFreeBytes: plan.sendFreeBytes },
       wallet: { credits: bal / 1000, shared, manageUrl: shared && (this.cfg.BAZZY_AUTH_URL ?? this.cfg.BAZZY_TV_URL) ? `${(this.cfg.BAZZY_AUTH_URL ?? this.cfg.BAZZY_TV_URL)!.replace(/\/$/, '')}/wallet` : null, dailyChargeCredits: dailyOverageMc(plan, a.usedBytes - plan.includedBytes) / 1000 },
+      suggest: this.isHouse(a) ? null : cheaperPlan(this.plans, plan, a.usedBytes),
       plans: Object.values(this.plans),
       packs: PACKS,
       payments: this.cfg.STRIPE_SECRET_KEY ? 'stripe' : this.cfg.BOX_DEV_CREDITS ? 'dev' : 'none',

@@ -27,7 +27,7 @@ export function Billing({ onClose }: { onClose: () => void }) {
     mutationFn: api.box.setPlan,
     onSuccess: (s) => {
       set(s);
-      toast(s.plan.id === 'free' ? 'Moved to Free. Unused days went back to your wallet.' : `You are on ${s.plan.label}: ${fmtBytes(s.plan.includedBytes)}.`);
+      toast(s.plan.id === 'free' ? 'Moved to Free. Unused days went back to your wallet.' : s.plan.id === 'payg' ? 'You pay as you go now. Delete files and your cost drops the next day.' : `You are on ${s.plan.label}: ${fmtBytes(s.plan.includedBytes)}.`);
     },
     onError: (e) => toast((e as Error).message, 'error'),
   });
@@ -70,6 +70,15 @@ export function Billing({ onClose }: { onClose: () => void }) {
           <div className="p-4 flex flex-col gap-6 text-sm">
             <Meter s={s} />
 
+            {s.suggest && (
+              <div className="rounded-lg border border-[var(--color-accent)] bg-accent-soft p-3 flex flex-wrap items-center gap-3">
+                <p className="flex-1 min-w-[14em]">
+                  For what you store now, <b>{s.suggest.label}</b> would save you about {usd(s.suggest.saveCredits)} a month.
+                </p>
+                <button className="btn btn-primary" disabled={plan.isPending} onClick={() => plan.mutate(s.suggest!.id)}>Switch</button>
+              </div>
+            )}
+
             <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {s.plans.map((p) => {
                 const current = s.plan.id === p.id;
@@ -77,11 +86,11 @@ export function Billing({ onClose }: { onClose: () => void }) {
                   <div key={p.id} className={`rounded-lg border p-3 flex flex-col gap-1 ${current ? 'border-[var(--color-accent)] bg-accent-soft' : 'border-line'}`}>
                     <div className="flex items-baseline gap-2">
                       <h3 className="font-semibold">{p.label}</h3>
-                      <span className="ml-auto font-semibold tabular-nums">{p.priceCredits ? `${usd(p.priceCredits)}/mo` : 'Free'}</span>
+                      <span className="ml-auto font-semibold tabular-nums">{p.id === 'payg' ? '1¢ a GB/mo' : p.priceCredits ? `${usd(p.priceCredits)}/mo` : 'Free'}</span>
                     </div>
                     <p className="text-muted">
-                      {fmtBytes(p.includedBytes)} included
-                      {p.overageCreditsPerTbMonth ? `, then ${usd(p.overageCreditsPerTbMonth)} per extra TB-month, billed daily` : ''}. {fmtBytes(p.sendFreeBytes)} of share-link downloads a month.
+                      {p.id === 'payg' ? `First ${fmtBytes(p.includedBytes)} free` : `${fmtBytes(p.includedBytes)} included`}
+                      {p.id === 'payg' ? `, then ${usd(p.overageCreditsPerTbMonth ?? 0)} per TB a month, charged daily. Delete files and the cost drops the next day` : p.overageCreditsPerTbMonth ? `, then ${usd(p.overageCreditsPerTbMonth)} per extra TB-month, billed daily` : ''}. {fmtBytes(p.sendFreeBytes)} of share-link downloads a month.
                     </p>
                     {current ? (
                       <p className="text-xs mt-1">
@@ -93,7 +102,7 @@ export function Billing({ onClose }: { onClose: () => void }) {
                         disabled={plan.isPending}
                         onClick={() => (p.id === 'free' ? void downgrade() : plan.mutate(p.id))}
                       >
-                        {p.id === 'free' ? 'Switch to Free' : `${s.plan.id === 'free' || p.priceCredits > s.plan.priceCredits ? 'Upgrade' : 'Switch'} for ${fmtCredits(p.priceCredits)} credits`}
+                        {p.id === 'free' ? 'Switch to Free' : p.id === 'payg' ? 'Pay as you go' : `${s.plan.id === 'free' || s.plan.id === 'payg' || p.priceCredits > s.plan.priceCredits ? 'Upgrade' : 'Switch'} for ${fmtCredits(p.priceCredits)} credits`}
                       </button>
                     )}
                   </div>
@@ -195,19 +204,22 @@ function Meter({ s }: { s: BoxSummary }) {
   const over = used > included;
   return (
     <section className="flex flex-col gap-2" aria-label="Storage used">
-      <div className="flex items-baseline gap-2">
-        <span className="text-2xl font-semibold tabular-nums">{fmtBytes(used)}</span>
-        <span className="text-muted">of {fmtBytes(included)} included</span>
-        {s.wallet.dailyChargeCredits > 0 && <span className="ml-auto text-xs tabular-nums">{s.wallet.dailyChargeCredits.toFixed(1)} credits/day for the extra</span>}
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-2xl font-semibold tabular-nums whitespace-nowrap">{fmtBytes(used)}</span>
+        <span className="text-muted">{s.plan.id === 'payg' ? `stored, first ${fmtBytes(included)} free` : `of ${fmtBytes(included)} included`}</span>
+        {s.wallet.dailyChargeCredits > 0 && <span className="ml-auto text-xs tabular-nums">{s.plan.id === 'payg' ? `about ${usd(s.wallet.dailyChargeCredits * 30)} a month` : `${s.wallet.dailyChargeCredits.toFixed(1)} credits/day for the extra`}</span>}
       </div>
       <div className="relative h-3 rounded-full bg-[var(--hover)] overflow-hidden">
         <div className="absolute inset-y-0 left-0 bg-[var(--color-accent)]" style={{ width: pct(Math.min(used, included)) }} />
         {over && <div className="absolute inset-y-0 bg-amber-500" style={{ left: pct(included), width: `calc(${pct(used)} - ${pct(included)})` }} />}
         <div className="absolute inset-y-0 w-px bg-[var(--fg)] opacity-40" style={{ left: pct(included) }} />
       </div>
+      {s.plan.id === 'payg' && used > s.usage.allowedBytes && (
+        <p className="text-amber-500">Your wallet is too low, so uploads are paused. Your files are safe and you can still open and download them. Add credits to upload again.</p>
+      )}
       <p className="text-xs text-muted">
         You can store up to {fmtBytes(s.usage.allowedBytes)} right now
-        {s.plan.overageCreditsPerTbMonth ? ' (your wallet covers a week of anything past the included space)' : ''}. Share-link downloads this month: {fmtBytes(s.usage.sendBytes)} of {fmtBytes(s.usage.sendFreeBytes)} free.
+        {s.plan.overageCreditsPerTbMonth ? ` (your wallet covers a week of anything past the ${s.plan.id === 'payg' ? 'free' : 'included'} space)` : ''}. Share-link downloads this month: {fmtBytes(s.usage.sendBytes)} of {fmtBytes(s.usage.sendFreeBytes)} free.
       </p>
     </section>
   );
