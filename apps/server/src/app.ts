@@ -317,7 +317,7 @@ export function createApp(ctx: AppContext) {
   if (ctx.box) {
     // New members sign up once, on Bazzy TV, and come back here signed in.
     if (bazzyEnabled(cfg)) app.get('/signup', (c) => c.redirect('/api/auth/bazzy/start?signup=1', 302));
-    const site = siteHtml({ freeGb: cfg.BOX_FREE_GB, tvUrl: cfg.BAZZY_TV_URL, liveUrl: cfg.BAZZY_LIVE_URL, chatUrl: cfg.BAZZY_CHAT_URL, aboutUrl: cfg.BAZZY_ABOUT_URL, homeUrl: cfg.BAZZY_HOME_URL, signupOpen: cfg.BOX_SIGNUP === 'open' });
+    const site = siteHtml({ freeGb: cfg.BOX_FREE_GB, tvUrl: cfg.BAZZY_TV_URL, liveUrl: cfg.BAZZY_LIVE_URL, chatUrl: cfg.BAZZY_CHAT_URL, musicUrl: cfg.BAZZY_MUSIC_URL, aboutUrl: cfg.BAZZY_ABOUT_URL, homeUrl: cfg.BAZZY_HOME_URL, signupOpen: cfg.BOX_SIGNUP === 'open' });
     app.get('/', async (c, next) => {
       if (await ctx.sessions.read(c)) return next();
       c.header('Content-Security-Policy', SITE_CSP);
