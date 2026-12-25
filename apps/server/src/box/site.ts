@@ -48,6 +48,9 @@ export function siteHtml(o: SiteOptions): string {
   const lite = p.lite;
   const flex = p.flex;
   const studio = p.studio;
+  const payg = p.payg;
+  const paygTb = usd(payg.overageCreditsPerTbMonth ?? 0).replace(/\.00$/, '');
+  const paygGb = `${(payg.overageCreditsPerTbMonth ?? 0) / 1000}¢`;
   const liteTb = lite.includedBytes / 1e12;
   const litePrice = usd(lite.priceCredits);
   const liteSendGb = lite.sendFreeBytes / 1e9;
@@ -177,7 +180,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
 @media(max-width:600px){.burger{display:block}.burger>summary{list-style:none;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);cursor:pointer}.burger>summary::-webkit-details-marker{display:none}
 nav .wrap{position:relative;flex-wrap:nowrap}nav .links{flex-wrap:nowrap;gap:8px}nav .links>.btn{white-space:nowrap;padding:8px 12px;font-size:15px}.brand{flex:none}.bmenu{position:absolute;left:12px;right:12px;top:calc(100% + 6px);display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;border-radius:16px;background:var(--panel);border:1px solid var(--line);box-shadow:0 30px 80px -20px #000}
 .links .bmenu a{display:block;padding:13px 12px;border-radius:10px;background:rgba(255,255,255,.05);font-weight:700;font-size:15px;color:var(--ink);text-decoration:none}.links .bmenu a[aria-current]{background:rgba(255,255,255,.15)}}
-@media(max-width:600px){.links>a:not(.btn),.links [data-bazzy-install]{display:none}.bill{grid-template-columns:6em minmax(0,1fr) 4.8em}table{font-size:13px}th,td{padding:6px 4px}}
+@media(max-width:600px){.links>a:not(.btn),.links [data-bazzy-install]{display:none}.bill{grid-template-columns:6em minmax(0,1fr) 4.8em}table{font-size:13px}th,td{padding:6px 4px}td.n:not(.us){white-space:normal}}
 @media(prefers-reduced-motion:reduce){.fill{transition:none}}
 </style>
 </head>
@@ -209,7 +212,7 @@ nav .wrap{position:relative;flex-wrap:nowrap}nav .links{flex-wrap:nowrap;gap:8px
 <div class="wrap hero">
   <div>
     <h1>Storage for filmmakers and musicians that lets you go.</h1>
-    <p class="lede">${liteTb} TB for ${litePrice} a month, ${flexTb} TB for ${flexPrice}. Pay for the space you keep, change plans any day, and never lose a file because you downgraded.</p>
+    <p class="lede">Pay as you go at ${paygGb} a gig per month, or go monthly: ${liteTb} TB for ${litePrice}, ${flexTb} TB for ${flexPrice}. Change any day, and never lose a file because you downgraded.</p>
     <div class="ctas">
       <a class="btn go" href="${ctaHref}">${o.signupOpen ? `Start with ${freeLabel} free` : 'Sign in'}</a>
       <a class="btn" href="/mac">Download for Mac</a>
@@ -217,13 +220,13 @@ nav .wrap{position:relative;flex-wrap:nowrap}nav .links{flex-wrap:nowrap;gap:8px
     </div>
     <p class="small">From Bazzy TV. No card needed for the free plan. Every plan includes <a href="#player">Mazzy</a>, the player and playlist maker for your songs and videos.</p>
   </div>
-  <div class="calc" id="calc" data-lite="${lite.priceCredits}" data-lincl="${liteTb}" data-lover="${lite.overageCreditsPerTbMonth ?? 0}" data-flex="${flex.priceCredits}" data-incl="${flexTb}" data-over="${flex.overageCreditsPerTbMonth ?? 0}" data-studio="${studio.priceCredits}" data-sincl="${studioTb}" data-sover="${studio.overageCreditsPerTbMonth ?? 0}">
-    <label for="tb">How much do you keep in the cloud? <b id="tbv">2 TB</b></label>
-    <input id="tb" type="range" min="1" max="20" step="1" value="2" aria-describedby="plan" aria-valuetext="2 TB">
+  <div class="calc" id="calc" data-free="${o.freeGb / 1000}" data-payg="${payg.overageCreditsPerTbMonth ?? 0}" data-lite="${lite.priceCredits}" data-lincl="${liteTb}" data-lover="${lite.overageCreditsPerTbMonth ?? 0}" data-flex="${flex.priceCredits}" data-incl="${flexTb}" data-over="${flex.overageCreditsPerTbMonth ?? 0}" data-studio="${studio.priceCredits}" data-sincl="${studioTb}" data-sover="${studio.overageCreditsPerTbMonth ?? 0}">
+    <label for="tb">How much do you keep in the cloud? <b id="tbv">500 GB</b></label>
+    <input id="tb" type="range" min="0" max="22" step="1" value="2" aria-describedby="plan" aria-valuetext="500 GB">
     <div class="bill"><span>Dropbox</span><div class="trk"><div class="fill" id="fd" style="width:100%"></div></div><b id="vd">$11.99</b></div>
-    <div class="bill us"><span>BazzyBox</span><div class="trk"><div class="fill" id="fb" style="width:83%"></div></div><b id="vb">${usd(Math.min(flex.priceCredits, lite.priceCredits + (lite.overageCreditsPerTbMonth ?? 0)))}</b></div>
-    <div class="save"><span class="mute">You save each year</span><b id="sv">$24</b></div>
-    <p class="plan" id="plan">Dropbox Plus, 2 TB · BazzyBox Lite, ${liteTb} TB + 1 TB extra</p>
+    <div class="bill us"><span>BazzyBox</span><div class="trk"><div class="fill" id="fb" style="width:41%"></div></div><b id="vb">${usd((0.5 - o.freeGb / 1000) * (payg.overageCreditsPerTbMonth ?? 0))}</b></div>
+    <div class="save"><span class="mute">You save each year</span><b id="sv">$85</b></div>
+    <p class="plan" id="plan">Dropbox Plus, 2 TB · BazzyBox Pay as you go</p>
     <p class="plan">Dropbox monthly list prices, November 2026. Team plans need 3 seats; Advanced adds 5 TB per seat.</p>
   </div>
 </div>
@@ -235,8 +238,8 @@ nav .wrap{position:relative;flex-wrap:nowrap}nav .links{flex-wrap:nowrap;gap:8px
   <p class="mute">Dropbox plan changes wait for the end of your billing cycle, and refunds are rare. BazzyBox works the other way.</p>
   <div class="promise">
     <div class="card"><span class="k">Any day</span><h3>Change plans right away</h3><p>Upgrade or downgrade whenever a project starts or wraps. The unused days of your plan go back to your wallet as credits.</p></div>
-    <div class="card"><span class="k">Per day</span><h3>Pay for what you keep</h3><p>Space past your ${flexTb} TB is ${overTb} per TB-month, counted daily. Delete a finished project and tomorrow's bill drops.</p></div>
-    <div class="card"><span class="k">Never</span><h3>Your files don't get deleted</h3><p>If your wallet runs dry you move to Free. Uploads pause while you're over the free space, but every file stays put.</p></div>
+    <div class="card"><span class="k">Per day</span><h3>Pay for what you keep</h3><p>Pay as you go is ${paygTb} per TB a month, counted daily. Delete a finished project and your cost drops the next day.</p></div>
+    <div class="card"><span class="k">Never</span><h3>Your files don't get deleted</h3><p>If your wallet runs dry, uploads pause while you're over the free space, but every file stays put and you can still download it.</p></div>
     <div class="card"><span class="k">$0</span><h3>Leave with everything</h3><p>Downloading your own files is always free. Take the whole archive with you whenever you like.</p></div>
   </div>
 </div>
@@ -257,8 +260,8 @@ nav .wrap{position:relative;flex-wrap:nowrap}nav .links{flex-wrap:nowrap;gap:8px
 
 <section class="band alt" id="pricing">
 <div class="wrap">
-  <h2>Four plans and a wallet</h2>
-  <p class="mute">No subscriptions: fill your wallet with credits and go. One wallet pays for BazzyBox, Bazzy TV films and Bazzy Live tickets. Plans renew from your credits, never your card. 1 credit is one cent, and credits never expire.</p>
+  <h2>Pay as you go, or go monthly</h2>
+  <p class="mute">Fill your wallet with credits and go. One wallet pays for BazzyBox, Bazzy TV films and Bazzy Live tickets. Monthly plans renew from your credits, never your card, and you can cancel any day. 1 credit is one cent, and credits never expire.</p>
   <div class="tiers">
     <div class="tier">
       <h3>Free</h3>
@@ -269,6 +272,17 @@ nav .wrap{position:relative;flex-wrap:nowrap}nav .links{flex-wrap:nowrap;gap:8px
         <li>2 GB of share-link downloads a month</li>
       </ul>
       <a class="btn" href="${ctaHref}">${cta}</a>
+    </div>
+    <div class="tier">
+      <h3>Pay as you go</h3>
+      <div class="price">${paygGb} a gig <small>per month, charged daily</small></div>
+      <ul>
+        <li>First <b>${freeLabel}</b> free, then ${paygTb} per TB a month</li>
+        <li>Delete files and your cost drops the next day</li>
+        <li>No monthly plan. Store nothing extra, pay nothing</li>
+        <li>${payg.sendFreeBytes / 1e9} GB of share-link downloads a month, then ${sendGb}/GB</li>
+      </ul>
+      <a class="btn" href="${ctaHref}">${o.signupOpen ? 'Pay as you go' : 'Sign in'}</a>
     </div>
     <div class="tier">
       <h3>BazzyBox Lite</h3>
@@ -328,9 +342,12 @@ nav .wrap{position:relative;flex-wrap:nowrap}nav .links{flex-wrap:nowrap;gap:8px
     <div class="scroll"><table>
       <thead><tr><th></th><th>Dropbox</th><th>BazzyBox</th></tr></thead>
       <tbody>
+        <tr><td>100 GB</td><td class="n">$11.99/mo (2 TB is the smallest)</td><td class="n us">${usd((0.1 - o.freeGb / 1000) * (payg.overageCreditsPerTbMonth ?? 0))}/mo</td></tr>
         <tr><td>1 TB</td><td class="n">$11.99/mo (2 TB is the smallest)</td><td class="n us">${litePrice}/mo</td></tr>
         <tr><td>3 TB, one person</td><td class="n">$19.99/mo</td><td class="n us">${flexPrice}/mo</td></tr>
         <tr><td>15 TB</td><td class="n">$90/mo (3 seats)</td><td class="n us">${studioPrice}/mo</td></tr>
+        <tr><td>Delete files</td><td>Same price</td><td class="us">Pay as you go drops the next day</td></tr>
+        <tr><td>Lowest price</td><td>Paid a year up front</td><td class="us">No yearly plans</td></tr>
         <tr><td>Downgrade</td><td>End of billing cycle</td><td class="us">Same day, credit back</td></tr>
         <tr><td>Extra space</td><td>Next plan up</td><td class="us">${overTb}/TB, by the day</td></tr>
         <tr><td>Big file sends</td><td>Plan limits</td><td class="us">${sendGb}/GB past ${sendFreeGb} GB</td></tr>
@@ -346,8 +363,10 @@ nav .wrap{position:relative;flex-wrap:nowrap}nav .links{flex-wrap:nowrap;gap:8px
 <div class="wrap">
   <h2>Questions</h2>
   <details><summary>What happens if I downgrade in the middle of a month?</summary><p>The change happens immediately. The days you already paid for and didn't use go back to your wallet as credits, so you can come back to Flex later without paying twice.</p></details>
-  <details><summary>What if I'm over the free space when I downgrade?</summary><p>Nothing is deleted. Uploads pause until you're back under the free space or back on Flex. You can still open, play and download everything.</p></details>
-  <details><summary>How do credits work?</summary><p>Buy a pack by card and the credits land in your wallet. Flex renews from the wallet every 30 days, and extra storage and paid sends come out of it too. Bigger packs include bonus credits.</p></details>
+  <details><summary>Pay as you go or monthly?</summary><p>Pay as you go suits projects that come and go: you pay for what's stored each day, so deleting files lowers your cost the next day. A monthly plan has one flat price and costs less per TB once you keep about 500 GB or more. BazzyBox tells you when the other one would save you money, and you can switch any day.</p></details>
+  <details><summary>What if my wallet runs out?</summary><p>Uploads pause while you're over the free space. Your files stay safe, and you can still open, play and download them. Add credits to carry on. Pay as you go never runs up a debt.</p></details>
+  <details><summary>What if I'm over the free space when I downgrade?</summary><p>Nothing is deleted. Uploads pause until you're back under the free space or back on a paid plan. You can still open, play and download everything.</p></details>
+  <details><summary>How do credits work?</summary><p>Buy a pack by card and the credits land in your wallet. Monthly plans renew from the wallet every 30 days, and daily storage and paid sends come out of it too. Bigger packs include bonus credits.</p></details>
   <details><summary>Can I get my money back?</summary><p>Unused purchased credits are refundable when you close your account. Contact support and we'll process it.</p></details>
   <details><summary>Where are my files stored?</summary><p>On Backblaze B2, always-hot cloud storage with data centers in North America and Europe. Your files sit in a private space only your account can open.</p></details>
   <details><summary>Is there a desktop app, like Dropbox's?</summary><p>Yes. <a href="/mac">BazzyBox for Mac</a> puts your BazzyBox in Finder as a folder. Files stay online until you open them, you choose the folders to keep on your Mac, and deleting in Finder can lower your bill the next day.</p></details>
@@ -371,7 +390,10 @@ export const siteJs = String.raw`
   const el = document.getElementById('calc');
   if (!el) return;
   const d = el.dataset;
+  const sizes = [0.1, 0.25, 0.5, ...Array.from({ length: 20 }, (_, i) => i + 1)];
+  const size = (tb) => tb < 1 ? tb * 1000 + ' GB' : tb + ' TB';
   const plans = [
+    ['Pay as you go', 0, Number(d.free), Number(d.payg) / 100],
     ['Lite', Number(d.lite) / 100, Number(d.lincl), Number(d.lover) / 100],
     ['Flex', Number(d.flex) / 100, Number(d.incl), Number(d.over) / 100],
     ['Studio', Number(d.studio) / 100, Number(d.sincl), Number(d.sover) / 100],
@@ -387,17 +409,17 @@ export const siteJs = String.raw`
     : [Math.ceil(tb / 5) * 30, 'Dropbox Advanced, ' + Math.ceil(tb / 5) + ' seats, ' + Math.ceil(tb / 5) * 5 + ' TB'];
   const money = (x) => '$' + (x >= 100 ? Math.round(x).toLocaleString('en-US') : x.toFixed(2));
   const draw = () => {
-    const tb = Number($('tb').value);
+    const tb = sizes[Number($('tb').value)];
     const [db, dl] = dropbox(tb);
     const us = ours(tb), b = us.cost;
     const max = Math.max(db, b);
-    $('tbv').textContent = tb + ' TB';
-    $('tb').setAttribute('aria-valuetext', tb + ' TB');
+    $('tbv').textContent = size(tb);
+    $('tb').setAttribute('aria-valuetext', size(tb));
     $('vd').textContent = money(db); $('vb').textContent = money(b);
     $('fd').style.width = (db / max * 100) + '%'; $('fb').style.width = (b / max * 100) + '%';
     const yr = Math.round((db - b) * 12);
     $('sv').textContent = '$' + Math.max(0, yr).toLocaleString('en-US');
-    $('plan').textContent = dl + ' · BazzyBox ' + us.name + (tb > us.incl ? ', ' + us.incl + ' TB + ' + (tb - us.incl) + ' TB extra' : ', ' + us.incl + ' TB included');
+    $('plan').textContent = dl + ' · BazzyBox ' + us.name + (us.name === 'Pay as you go' ? '' : tb > us.incl ? ', ' + us.incl + ' TB + ' + (tb - us.incl) + ' TB extra' : ', ' + us.incl + ' TB included');
   };
   $('tb').addEventListener('input', draw);
   draw();

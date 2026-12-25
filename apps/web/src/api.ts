@@ -24,7 +24,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const enc = (p: string) => encodeURIComponent(p);
 
-export type BoxPlanId = 'free' | 'lite' | 'flex' | 'studio';
+export type BoxPlanId = 'free' | 'payg' | 'lite' | 'flex' | 'studio';
 
 export interface Session {
   authenticated: boolean;
@@ -52,6 +52,8 @@ export interface BoxSummary {
   plan: { id: BoxPlanId; label: string; priceCredits: number; includedBytes: number; periodEnd: number | null; overageCreditsPerTbMonth: number | null };
   usage: { usedBytes: number; allowedBytes: number; measuredAt: number | null; sendBytes: number; sendFreeBytes: number };
   wallet: { credits: number; dailyChargeCredits: number; shared?: boolean; manageUrl?: string | null };
+  /** A plan that costs at least $1 a month less for what's stored now. */
+  suggest?: { id: BoxPlanId; label: string; saveCredits: number } | null;
   plans: BoxPlan[];
   packs: Record<string, { usdCents: number; credits: number }>;
   payments: 'stripe' | 'dev' | 'none';

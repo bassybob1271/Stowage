@@ -3,10 +3,11 @@
  * 1 credit = $0.01 = 1,000 mc. Integer math avoids float drift in the wallet.
  *
  * The "balanced" price set (Nov 2026; see docs/BAZZYBOX.md and the plans-vs-B2 sheet):
+ *   Pay as you go  $10 per TB-month (a penny a GB), metered daily past the free space, no period to renew
  *   Lite   $4.99 / 30 days for 1 TB
  *   Flex   $14.99 / 30 days for 3 TB   (Dropbox Professional, 3 TB: $19.99)
  *   Studio $79.99 / 30 days for 15 TB  (Dropbox Advanced, 3 seats, 15 TB: $90)
- * Extra storage on every paid plan: $9.50 per TB-month, metered daily, so growth always
+ * Extra storage on every monthly plan: $9.50 per TB-month, metered daily, so growth always
  * covers Backblaze B2 ($6.95/TB-month). Each plan pays for its own B2 storage until members
  * fill about 72–77% of it on average. Sends are free up to a monthly allowance, then 4 credits per GB.
  */
@@ -17,7 +18,7 @@ export const PERIOD_DAYS = 30;
 export const TB = 1e12;
 export const GB = 1e9;
 
-export type PlanId = 'free' | 'lite' | 'flex' | 'studio';
+export type PlanId = 'free' | 'payg' | 'lite' | 'flex' | 'studio';
 
 export interface Plan {
   id: PlanId;
@@ -34,6 +35,7 @@ export interface Plan {
 export function plans(freeGb = 10): Record<PlanId, Plan> {
   return {
     free: { id: 'free', label: 'Free', priceCredits: 0, includedBytes: freeGb * GB, overageCreditsPerTbMonth: null, sendFreeBytes: 2 * GB },
+    payg: { id: 'payg', label: 'Pay as you go', priceCredits: 0, includedBytes: freeGb * GB, overageCreditsPerTbMonth: 1000, sendFreeBytes: 2 * GB },
     lite: { id: 'lite', label: 'BazzyBox Lite', priceCredits: 499, includedBytes: 1 * TB, overageCreditsPerTbMonth: 950, sendFreeBytes: 10 * GB },
     flex: { id: 'flex', label: 'BazzyBox Flex', priceCredits: 1499, includedBytes: 3 * TB, overageCreditsPerTbMonth: 950, sendFreeBytes: 50 * GB },
     studio: { id: 'studio', label: 'BazzyBox Studio', priceCredits: 7999, includedBytes: 15 * TB, overageCreditsPerTbMonth: 950, sendFreeBytes: 250 * GB },
@@ -59,6 +61,28 @@ export const OVERAGE_RUNWAY_DAYS = 7;
 export function dailyOverageMc(plan: Plan, overBytes: number): number {
   if (overBytes <= 0 || plan.overageCreditsPerTbMonth === null) return 0;
   return Math.ceil((overBytes / TB) * plan.overageCreditsPerTbMonth * MC_PER_CREDIT / PERIOD_DAYS);
+}
+
+/** What a plan costs for 30 days with `bytes` stored, in millicredits; null if they don't fit. */
+export function monthlyMc(plan: Plan, bytes: number): number | null {
+  if (bytes > plan.includedBytes && plan.overageCreditsPerTbMonth === null) return null;
+  return plan.priceCredits * MC_PER_CREDIT + dailyOverageMc(plan, bytes - plan.includedBytes) * PERIOD_DAYS;
+}
+
+/** Only worth mentioning a switch from $1 a month up. */
+export const SUGGEST_FROM_MC = 100 * MC_PER_CREDIT;
+
+/** The paid plan that would cost least for what's stored now, if it beats the current one by $1 a month or more. */
+export function cheaperPlan(all: Record<PlanId, Plan>, current: Plan, bytes: number): { id: PlanId; label: string; saveCredits: number } | null {
+  const now = monthlyMc(current, bytes);
+  if (current.id === 'free' || now === null) return null;
+  let best: { p: Plan; mc: number } | null = null;
+  for (const p of Object.values(all)) {
+    const mc = p.id === 'free' ? null : monthlyMc(p, bytes);
+    if (mc !== null && (!best || mc < best.mc)) best = { p, mc };
+  }
+  if (!best || best.p.id === current.id || now - best.mc < SUGGEST_FROM_MC) return null;
+  return { id: best.p.id, label: best.p.label, saveCredits: Math.round((now - best.mc) / MC_PER_CREDIT) };
 }
 
 /** Largest total stored size an upload may reach, given the plan and wallet. */

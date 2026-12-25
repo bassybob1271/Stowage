@@ -2,13 +2,14 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { loadConfig } from '../src/config.js';
 import { openDb, type Db } from '../src/db/index.js';
 import { MountRegistry } from '../src/mounts.js';
 import { createApp, createContext, type AppContext } from '../src/app.js';
 import { BoxService } from '../src/box/service.js';
 import { signWebhook, verifyWebhook } from '../src/box/stripe.js';
-import { DAY_MS, GB, TB, allowedBytes, dailyOverageMc, plans, proratedRefundMc, sendChargeMc } from '../src/box/pricing.js';
+import { DAY_MS, GB, TB, allowedBytes, cheaperPlan, dailyOverageMc, monthlyMc, plans, proratedRefundMc, sendChargeMc } from '../src/box/pricing.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'bazzybox-'));
 writeFileSync(join(dir, 'mounts.yaml'), `mounts:\n  - id: box\n    label: b2\n    kind: local\n    config: { root: "${join(dir, 'files')}" }\n`);
@@ -285,6 +286,91 @@ describe('Studio plan', () => {
     // 7,901 + 749.5 unused Flex days - 7,999 Studio
     expect(s.wallet.credits).toBeCloseTo(7901 + 1499 / 2 - 7999, 0);
     expect(s.history.map((h) => h.kind).slice(0, 2)).toEqual(['plan', 'refund']);
+  });
+});
+
+describe('pay as you go', () => {
+  const p = plans(10);
+  /** A member with `stored` bytes on record and `credits` in the wallet; the meter reads the same number. */
+  async function member(email: string, stored: number, credits: number) {
+    const c = { now: Date.now() };
+    const box = new BoxService({ ...cfg, BOX_FREE_GB: 10 }, db, ctx.mounts, () => c.now);
+    const a = await box.signup(email, 'correct horse battery');
+    const m = { box, id: a.id, c, stored, set: async (n: number) => { m.stored = n; await db.orm.update(db.t.accounts).set({ usedBytes: n }).where(eq(db.t.accounts.id, a.id)); } };
+    box.refreshUsage = async () => m.stored;
+    await m.set(stored);
+    if (credits) await box.ledger(a.id, credits * 1000, 'topup', 'test');
+    return m;
+  }
+
+  it('is a penny a GB past the free space, and cheapest up to about 500 GB', () => {
+    expect(monthlyMc(p.payg, 10 * GB)).toBe(0);
+    expect(monthlyMc(p.payg, 110 * GB)! / 1000).toBeCloseTo(100, 1);
+    expect(monthlyMc(p.payg, 500 * GB)!).toBeLessThan(monthlyMc(p.lite, 500 * GB)!);
+    expect(monthlyMc(p.payg, 520 * GB)!).toBeGreaterThan(monthlyMc(p.lite, 520 * GB)!);
+    expect(monthlyMc(p.free, 11 * GB)).toBeNull();
+  });
+
+  it('points out a cheaper plan only when it saves $1 a month or more', () => {
+    expect(cheaperPlan(p, p.lite, 200 * GB)).toMatchObject({ id: 'payg', saveCredits: 309 });
+    expect(cheaperPlan(p, p.payg, 900 * GB)).toMatchObject({ id: 'lite' });
+    expect(cheaperPlan(p, p.lite, 450 * GB)).toBeNull();
+    expect(cheaperPlan(p, p.free, 5 * GB)).toBeNull();
+  });
+
+  it('charges by the day, and deleting files lowers the next day', async () => {
+    const m = await member('payg1@example.com', 310 * GB, 1000);
+    await m.box.changePlan(m.id, 'payg');
+    expect((await m.box.summary(m.id)).wallet.credits).toBe(1000); // nothing up front
+    expect((await m.box.summary(m.id)).plan.periodEnd).toBeNull();
+    m.c.now += DAY_MS;
+    await m.box.meter(m.id);
+    expect((await m.box.summary(m.id)).wallet.credits).toBeCloseTo(990, 1); // 300 GB = 10 credits a day
+    await m.set(110 * GB);
+    m.c.now += DAY_MS;
+    await m.box.meter(m.id);
+    expect((await m.box.summary(m.id)).wallet.credits).toBeCloseTo(990 - 100 / 30, 1);
+    await m.set(5 * GB);
+    m.c.now += 40 * DAY_MS;
+    await m.box.meter(m.id);
+    const s = await m.box.summary(m.id);
+    expect(s.plan.id).toBe('payg'); // no renewal to fail
+    expect(s.wallet.credits).toBeCloseTo(990 - 100 / 30, 1);
+  });
+
+  it('stops at an empty wallet: no debt, uploads paused, same plan, and charging resumes after a top-up', async () => {
+    const m = await member('payg2@example.com', 310 * GB, 25);
+    await m.box.changePlan(m.id, 'payg');
+    m.c.now += 10 * DAY_MS; // 100 credits' worth
+    await m.box.meter(m.id);
+    m.c.now += 5 * DAY_MS;
+    await m.box.meter(m.id);
+    let s = await m.box.summary(m.id);
+    expect(s.wallet.credits).toBe(0);
+    expect(s.plan.id).toBe('payg');
+    expect(s.history.filter((h) => h.note.includes('files safe'))).toHaveLength(1);
+    await expect(m.box.checkUpload(m.id, GB)).rejects.toMatchObject({ status: 402 });
+    await m.box.ledger(m.id, 1_000_000, 'topup', 'test');
+    await expect(m.box.checkUpload(m.id, GB)).resolves.toBeUndefined();
+    m.c.now += DAY_MS;
+    await m.box.meter(m.id);
+    s = await m.box.summary(m.id);
+    expect(s.wallet.credits).toBeCloseTo(990, 1);
+  });
+
+  it('switching plans cannot dodge the daily charge', async () => {
+    const m = await member('payg3@example.com', 310 * GB, 1000);
+    await m.box.changePlan(m.id, 'payg');
+    m.c.now += DAY_MS / 2;
+    await m.box.changePlan(m.id, 'free');
+    expect((await m.box.summary(m.id)).wallet.credits).toBeCloseTo(995, 1);
+    await m.box.changePlan(m.id, 'payg');
+    m.c.now += DAY_MS / 2;
+    await m.box.changePlan(m.id, 'lite');
+    expect((await m.box.summary(m.id)).wallet.credits).toBeCloseTo(990 - 499, 1);
+    m.c.now += 15 * DAY_MS;
+    await m.box.changePlan(m.id, 'payg'); // half of Lite comes back
+    expect((await m.box.summary(m.id)).wallet.credits).toBeCloseTo(990 - 249.5, 1);
   });
 });
 
