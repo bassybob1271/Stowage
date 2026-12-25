@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut, Menu, Search, Settings as SettingsIcon, Upload, X, Star, Clock, HardDrive, FolderUp, Wallet, ListMusic, CloudDownload, Tv, Radio, Video, Mic } from 'lucide-react';
+import { LogOut, Menu, Search, Settings as SettingsIcon, Upload, X, Star, Clock, HardDrive, FolderUp, Wallet, ListMusic, CloudDownload, Tv, Radio, Video, Mic, Music } from 'lucide-react';
 import type { MountInfo } from '@stowage/shared';
 import { api } from '../api';
 import { href, navigate, useLocation } from '../lib/router';
@@ -113,6 +113,8 @@ export function Shell({ account = false, sites }: { account?: boolean; sites?: {
           />
         </div>
         <div className="flex items-center gap-1 ml-auto">
+          {/* Computers: "Install app". Phones get the message at the bottom instead (bazzy-install.js) */}
+          <span data-bazzy-install="" className="hidden md:inline-flex mr-1" />
           {sites?.about && (
             <a href={sites.about} className="btn hidden sm:inline-flex" title="What BazzyBox is and why we built it">
               About
@@ -318,6 +320,10 @@ function Sidebar({ mounts, loading, active, onPlaylists, onRecord, sites }: { mo
       {(sites?.tv || sites?.live || sites?.chat) && (
         <section className="mt-auto pt-2 border-t border-line">
           <h3 className="px-2 mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Bazzy</h3>
+          <a href={sites.home ?? 'https://bazzy.tv/?home'} className="flex items-center gap-2 px-2 py-1.5 rounded-md hover-row">
+            <img src="/brand/bazzy-logo.webp" alt="" width={15} height={15} className="shrink-0 rounded" />
+            <span className="flex-1">Bazzy home</span>
+          </a>
           {sites.tv && (
             <a href={sites.tv} className="flex items-center gap-2 px-2 py-1.5 rounded-md hover-row">
               <Tv size={15} className="shrink-0 text-muted" />
@@ -328,6 +334,12 @@ function Sidebar({ mounts, loading, active, onPlaylists, onRecord, sites }: { mo
             <a href={sites.live} className="flex items-center gap-2 px-2 py-1.5 rounded-md hover-row">
               <Radio size={15} className="shrink-0 text-[#ff3d5a]" />
               <span className="flex-1">Bazzy Live</span>
+            </a>
+          )}
+          {sites.music && (
+            <a href={sites.music} className="flex items-center gap-2 px-2 py-1.5 rounded-md hover-row">
+              <Music size={15} className="shrink-0 text-[#e8629a]" />
+              <span className="flex-1">Bazzy Music</span>
             </a>
           )}
           {sites.chat && (

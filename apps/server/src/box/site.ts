@@ -34,6 +34,8 @@ export interface SiteOptions {
   liveUrl?: string;
   /** Link to Bazzy Chat (video meetings), shown in gold. */
   chatUrl?: string;
+  /** Link to Bazzy Music. */
+  musicUrl?: string;
   /** BazzyBox's About page on bazzy.tv. */
   aboutUrl?: string;
   /** bazzy.tv home, behind the Bazzy logo in the top corner. */
@@ -71,6 +73,7 @@ export function siteHtml(o: SiteOptions): string {
   const tv = o.tvUrl ? esc(o.tvUrl) : '';
   const live = o.liveUrl ? esc(o.liveUrl) : '';
   const chat = o.chatUrl ? esc(o.chatUrl) : '';
+  const music = o.musicUrl ? esc(o.musicUrl) : '';
   const about = o.aboutUrl ? esc(o.aboutUrl) : '';
   const home = esc(o.homeUrl ?? BAZZY_HOME);
 
@@ -83,6 +86,9 @@ export function siteHtml(o: SiteOptions): string {
 <title>BazzyBox</title>
 <meta name="description" content="Cloud storage for filmmakers and musicians, from Bazzy TV. ${liteTb} TB for ${litePrice}, ${flexTb} TB for ${flexPrice}, ${studioTb} TB for ${studioPrice}. Downgrade any day, keep your files.">
 <link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/brand/icons/apple-touch-icon.png">
+<link rel="manifest" href="/brand/icons/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="BazzyBox">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
 <style>
@@ -167,7 +173,11 @@ details p{color:var(--mute);margin:10px 0 0;font-size:15px}
 footer{border-top:1px solid var(--line)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between;font-size:14px;color:var(--mute)}
 @media(max-width:820px){.hero,.two{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.links a:not(.btn){display:none}.bill{grid-template-columns:6em minmax(0,1fr) 4.8em}table{font-size:13px}th,td{padding:6px 4px}}
+.burger{display:none}
+@media(max-width:600px){.burger{display:block}.burger>summary{list-style:none;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);cursor:pointer}.burger>summary::-webkit-details-marker{display:none}
+nav .wrap{position:relative;flex-wrap:nowrap}nav .links{flex-wrap:nowrap;gap:8px}nav .links>.btn{white-space:nowrap;padding:8px 12px;font-size:15px}.brand{flex:none}.bmenu{position:absolute;left:12px;right:12px;top:calc(100% + 6px);display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;border-radius:16px;background:var(--panel);border:1px solid var(--line);box-shadow:0 30px 80px -20px #000}
+.links .bmenu a{display:block;padding:13px 12px;border-radius:10px;background:rgba(255,255,255,.05);font-weight:700;font-size:15px;color:var(--ink);text-decoration:none}.links .bmenu a[aria-current]{background:rgba(255,255,255,.15)}}
+@media(max-width:600px){.links>a:not(.btn),.links [data-bazzy-install]{display:none}.bill{grid-template-columns:6em minmax(0,1fr) 4.8em}table{font-size:13px}th,td{padding:6px 4px}}
 @media(prefers-reduced-motion:reduce){.fill{transition:none}}
 </style>
 </head>
@@ -184,8 +194,14 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
     ${tv ? `<a href="${tv}">Bazzy TV</a>` : ''}
     ${live ? `<a href="${live}">Live</a>` : ''}
     ${chat ? `<a class="chat" href="${chat}">Chat</a>` : ''}
+    ${music ? `<a href="${music}">Music</a>` : ''}
+    <span data-bazzy-install></span>
     <a href="/login">Sign in</a>
     <a class="btn go" href="${ctaHref}">${cta}</a>
+    <details class="burger"><summary aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary><div class="bmenu">
+      <a href="${home}">Bazzy home</a>${tv ? `<a href="${tv}">Bazzy TV</a>` : ''}${live ? `<a href="${live}">Bazzy Live</a>` : ''}${music ? `<a href="${music}">Bazzy Music</a>` : ''}${chat ? `<a href="${chat}">Bazzy Chat</a>` : ''}<a href="/" aria-current="true">BazzyBox</a>
+      <a href="/login">Sign in</a><a href="#pricing">Pricing</a>${about ? `<a href="${about}">About</a>` : ''}<a href="/mac">Mac app</a>
+    </div></details>
   </div>
 </div></nav>
 
@@ -344,6 +360,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
   <span>${tv ? `<a href="${tv}">Watch on Bazzy TV</a> · ` : ''}${live ? `<a href="${live}">Bazzy Live</a> · ` : ''}${chat ? `<a class="chat" href="${chat}">Bazzy Chat</a> · ` : ''}<a href="/login">Sign in</a></span>
 </div></footer>
 <script src="/site.js"></script>
+<script src="/brand/icons/bazzy-install.js?v=2" defer></script>
 </body>
 </html>`;
 }
