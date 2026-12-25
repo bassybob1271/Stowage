@@ -114,6 +114,8 @@ export function createApp(ctx: AppContext) {
     c.header('Referrer-Policy', 'same-origin');
     if (!c.res.headers.has('Content-Security-Policy')) c.header('Content-Security-Policy', appCsp(cfg));
     c.header('X-Frame-Options', 'DENY');
+    // Until Bazzy launches: keep it out of search engines. Links work as usual. Remove at launch.
+    c.header('X-Robots-Tag', 'noindex');
   });
 
   // CSRF: reject cross-origin state-changing requests (SameSite=Lax already blocks most).
