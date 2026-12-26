@@ -379,7 +379,7 @@ nav .wrap{position:relative;flex-wrap:nowrap}nav .links{flex-wrap:nowrap;gap:8px
   <span>${tv ? `<a href="${tv}">Watch on Bazzy TV</a> · ` : ''}${live ? `<a href="${live}">Bazzy Live</a> · ` : ''}${chat ? `<a class="chat" href="${chat}">Bazzy Chat</a> · ` : ''}<a href="/login">Sign in</a></span>
 </div></footer>
 <script src="/site.js"></script>
-<script src="/brand/icons/bazzy-install.js?v=2" defer></script>
+<script src="/brand/icons/bazzy-install.js?v=3" defer></script>
 </body>
 </html>`;
 }
