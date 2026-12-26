@@ -7,6 +7,8 @@
 // - iPhone / iPad Safari: shows the two steps (Share → Add to Home Screen).
 // - Mac Safari: shows File → Add to Dock.
 // - Already installed (opened from the icon): shows nothing.
+// - Inside Instagram's or Facebook's own browser (sign-ins often fail there, and nothing can be installed): every page
+//   shows "Open this in Safari/your browser" with the steps and a Copy link button instead. Closing it lasts for the visit.
 (function () {
   if (window.__bazzyInstall) return; window.__bazzyInstall = true;
   var everyPage = !!(document.currentScript && document.currentScript.hasAttribute('data-every-page'));
@@ -17,6 +19,9 @@
   var safari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Edg\//.test(ua);
   var macSafari = !ios && /Macintosh/.test(ua) && safari;
   var phone = ios || /Android/.test(ua);   // phones and tablets say "Add this app to home screen"
+  var inApp = /Instagram/.test(ua) ? 'Instagram' : /FBAN|FBAV|FB_IAB/.test(ua) ? 'Facebook' : '';
+  var browser = ios ? 'Safari' : 'your browser';
+  var tipClosed = false; try { tipClosed = sessionStorage.getItem('bz-inapp-closed') === '1'; } catch (e) {}
   var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
                 set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
   var theme = (document.querySelector('meta[name=theme-color]') || {}).content || '#e0216f';
@@ -52,7 +57,33 @@
     s.addEventListener('click', function (e) { if (e.target === s || e.target.tagName === 'BUTTON') s.remove(); });
     document.body.appendChild(s);
   }
+  // A clean address to paste: without the tracking tags Instagram and Facebook add.
+  function cleanLink() {
+    var u = new URL(location.href);
+    ['fbclid', 'igsh', 'igshid'].forEach(function (k) { u.searchParams.delete(k); });
+    return u.href;
+  }
+  function copyLink(btn) {
+    var link = cleanLink();
+    function done() { btn.textContent = 'Link copied'; }
+    function byHand() {   // older in-app browsers: no clipboard access, so copy from a text box, or leave it there to hold and copy
+      var t = document.createElement('input'); t.readOnly = true; t.value = link; t.setAttribute('aria-label', 'Link to this page');
+      t.style.cssText = 'width:100%;box-sizing:border-box;margin:0 0 10px;padding:10px;border-radius:10px;border:1px solid #fff4;background:#000;color:#fff;font:16px system-ui';
+      btn.parentNode.insertBefore(t, btn); t.focus(); t.setSelectionRange(0, link.length);
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      if (ok) { t.remove(); done(); } else btn.textContent = 'Hold the link above to copy it';
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, byHand); else byHand();
+  }
+  function inAppHelp() {
+    sheet('Open Bazzy in ' + browser, ['Tap <b>•••</b> or <b>⋮</b> at the top of the screen.', 'Tap <b>Open in external browser</b> (or <b>Open in browser</b>).', 'Don\'t see it? Copy the link below and paste it into ' + browser + '.']);
+    var card = document.querySelector('.bz-sheet:last-child .bz-card'), got = card.querySelector('button');
+    var c = document.createElement('button'); c.type = 'button'; c.textContent = 'Copy link'; c.style.cssText = 'background:#fff;color:#111;margin-bottom:10px';
+    c.onclick = function (e) { e.stopPropagation(); copyLink(c); };
+    card.insertBefore(c, got);
+  }
   function click() {
+    if (inApp) return inAppHelp();
     if (deferred) { deferred.prompt(); deferred.userChoice.then(function () { deferred = null; }); return; }
     if (ios) return sheet('Add ' + name + ' to your home screen', ['Tap the <b>Share</b> button (the square with the arrow). Don\'t see it? Tap <b>•••</b> first.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. ' + name + ' opens full screen from its icon.']);
     if (/Android/.test(ua)) return sheet('Add ' + name + ' to your home screen', ['Open your browser\'s menu (<b>⋮</b> or <b>☰</b>).', 'Tap <b>Add to Home screen</b> or <b>Install app</b>.', 'Tap <b>Add</b> or <b>Install</b>.']);
@@ -64,7 +95,7 @@
     if (firefox) return sheet('Install ' + name, ['Firefox can\'t install web apps.', 'Open this page in <b>Safari</b> (File → Add to Dock) or <b>Chrome</b>, and install it from there.']);
     sheet('Install ' + name, ['Open this page in <b>Safari</b> or <b>Chrome</b>.', 'Safari: <b>File → Add to Dock</b>. Chrome: <b>⋮ menu → Cast, save and share → Install page as app</b>.']);
   }
-  function button() { var b = document.createElement('button'); b.type = 'button'; b.className = 'bz-inst'; b.innerHTML = icon + '<span>' + (phone ? 'Add this app to home screen' : 'Install app') + '</span>'; b.onclick = click; return b; }
+  function button() { var b = document.createElement('button'); b.type = 'button'; b.className = 'bz-inst'; b.innerHTML = icon + '<span>' + (inApp ? 'Open in ' + browser : phone ? 'Add this app to home screen' : 'Install app') + '</span>'; b.onclick = click; return b; }
 
   // ── Phones and tablets: the home page message ──
   var msg = null, DAYS30 = 30 * 864e5;
@@ -77,7 +108,7 @@
   }
   function message() {
     if (/^(switcher|cut)\./.test(location.hostname) || /^\/switcher/.test(location.pathname)) return;   // control tools: never cover their buttons
-    var want = (everyPage || location.pathname === '/') && Date.now() - (+store.get('bz-msg-closed') || 0) > DAYS30;
+    var want = inApp ? !tipClosed : (everyPage || location.pathname === '/') && Date.now() - (+store.get('bz-msg-closed') || 0) > DAYS30;
     if (!want) { if (msg) { msg.remove(); msg = null; } return; }
     if (msg && msg.isConnected) return lift();
     msg = document.createElement('div'); msg.className = 'bz-msg'; msg.setAttribute('role', 'region'); msg.setAttribute('aria-label', 'Add to home screen');
@@ -86,13 +117,19 @@
     msg.querySelector('span').textContent = 'Add ' + name + ' to your home screen';
     msg.querySelector('.go').onclick = click;
     msg.querySelector('.no').onclick = function () { store.set('bz-msg-closed', String(Date.now())); message(); };
+    if (inApp) {
+      msg.setAttribute('aria-label', 'Open in ' + browser);
+      msg.querySelector('span').textContent = 'You\'re inside ' + inApp + '. Open Bazzy in ' + browser + ' to sign in.';
+      msg.querySelector('.go').textContent = 'Show me';
+      msg.querySelector('.no').onclick = function () { tipClosed = true; try { sessionStorage.setItem('bz-inapp-closed', '1'); } catch (e) {} message(); };
+    }
     document.body.appendChild(msg); lift();
   }
 
   function mount() {
     var slots = document.querySelectorAll('[data-bazzy-install]'), seen = false;
     slots.forEach(function (s) { if (!s.firstChild) s.appendChild(button()); if (s.offsetParent !== null) seen = true; });
-    if (phone) return message();
+    if (phone || inApp) return message();
     if (seen) return;   // a slot shows on screen (menu bar); otherwise add the corner pill
     // Computers: a small pill, once per visit, that slides away by itself after 10 s.
     var seenThisVisit = false; try { seenThisVisit = sessionStorage.getItem('bz-pill') === '1'; sessionStorage.setItem('bz-pill', '1'); } catch (e) {}
@@ -108,6 +145,6 @@
   window.addEventListener('appinstalled', function () { store.set('bz-msg-closed', String(Date.now())); document.querySelectorAll('.bz-inst,.bz-pill,.bz-msg').forEach(function (el) { el.remove(); }); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
   // single-page apps redraw their header: put the button back in any new slot
-  new MutationObserver(function () { document.querySelectorAll('[data-bazzy-install]:empty').forEach(function (s) { s.appendChild(button()); }); if (phone && document.body) message(); })
+  new MutationObserver(function () { document.querySelectorAll('[data-bazzy-install]:empty').forEach(function (s) { s.appendChild(button()); }); if ((phone || inApp) && document.body) message(); })
     .observe(document.documentElement, { childList: true, subtree: true });
 })();
